@@ -39,7 +39,7 @@ elpRApp <- function(){
   library(Hmisc) #for loading monthly plots
   library(leaflet)
   library(dplyr) #summarize()
-  library(webshot) #mapshot()
+  library(webshot) #install_phantomjs()
   if(webshot::is_phantomjs_installed() == FALSE){
     webshot::install_phantomjs()
   } #related to downloading leaflet maps
@@ -1184,6 +1184,7 @@ elpRApp <- function(){
       req(parent_dir_path())
       result <- sound_check_function(
         x = parseDirPath(volumes, input$sound_path_in),
+        parent_dir = parent_dir_path(),
         deployment_name = input$deployment_name_in,
         deployment_num = input$deployment_num_in,
         disk_ID = input$disk_ID_in,
@@ -1488,30 +1489,30 @@ elpRApp <- function(){
       req(parent_dir_path())
       result <- tryCatch(
         restructure_gunshot_function(
-        parent_dir = parent_dir_path(),
-        deployment_name = input$deployment_name_in,
-        deployment_num = input$deployment_num_in,
-        disk_ID = input$disk_ID_in,
-        sites = input$sites_in$datapath,
-        sample_rate = input$sample_rate_chr_gun_in,
-        Detector = input$detector_gun_in,
-        Detector_ScoreThreshold = input$detector_score_gun_in,
-        Filter_ScoreThreshold = input$filter_score_gun_in
-    ),
-    error = function(error) {
-      message("Gunshot restructure failed: ", conditionMessage(error))
-      showNotification(
-        paste("Gunshot restructure failed:", conditionMessage(error)),
-        type = "error",
-        duration = NULL
+          parent_dir = parent_dir_path(),
+          deployment_name = input$deployment_name_in,
+          deployment_num = input$deployment_num_in,
+          disk_ID = input$disk_ID_in,
+          sites = input$sites_in$datapath,
+          sample_rate = input$sample_rate_chr_gun_in,
+          Detector = input$detector_gun_in,
+          Detector_ScoreThreshold = input$detector_score_gun_in,
+          Filter_ScoreThreshold = input$filter_score_gun_in
+        ),
+        error = function(error) {
+          message("Gunshot restructure failed: ", conditionMessage(error))
+          showNotification(
+            paste("Gunshot restructure failed:", conditionMessage(error)),
+            type = "error",
+            duration = NULL
+          )
+          output$run_gun_restructure_output <- renderTable(NULL)
+          NULL
+        }
       )
-      output$run_gun_restructure_output <- renderTable(NULL)
-      NULL
-    }
-    )
-if (is.null(result)) {
-  return()
-}
+      if (is.null(result)) {
+        return()
+      }
       gunshot_count <- c(sum(as.integer(result[,3]), na.rm = TRUE))
       gunshot_type <- c("Gunshots")
       output$run_gun_restructure_output <- renderTable({
@@ -2258,15 +2259,24 @@ if (is.null(result)) {
       if (input$map_input == "Year") {
         req(input$year_slider_input)
         year_data <- map_results$event_year_avg
-        color_by_events <- colorNumeric(
-          palette = "viridis",
-          domain = range(year_data$`Avg Events`, na.rm = TRUE)
-        )
-        return(
-          map_results$year_map %>%
+        selected_year_data <- year_data %>%
+          filter(Year == input$year_slider_input)
+        year_data_with_events <- selected_year_data %>%
+          filter(is.finite(`Avg Events`))
+        year_data_without_events <- selected_year_data %>%
+          filter(!is.finite(`Avg Events`))
+        event_values <- year_data$`Avg Events`
+        event_values <- event_values[is.finite(event_values)]
+        year_map <- map_results$year_map
+
+        if (nrow(year_data_with_events) > 0) {
+          color_by_events <- colorNumeric(
+            palette = "viridis",
+            domain = range(event_values)
+          )
+          year_map <- year_map %>%
             addCircleMarkers(
-              data = year_data %>%
-                filter(Year == input$year_slider_input),
+              data = year_data_with_events,
               lng = ~Longitude,
               lat = ~Latitude,
               radius = ~sqrt(`Avg Events`) * 8,
@@ -2275,20 +2285,44 @@ if (is.null(result)) {
               fillOpacity = 0.7,
               group = paste(input$year_slider_input)
             )
-        )
+        }
+        if (nrow(year_data_without_events) > 0) {
+          year_map <- year_map %>%
+            addCircleMarkers(
+              data = year_data_without_events,
+              lng = ~Longitude,
+              lat = ~Latitude,
+              radius = 6,
+              popup = ~paste("Site:", Site, "<br>Avg Events: No data"),
+              color = "#777777",
+              fillColor = "#777777",
+              fillOpacity = 0.7,
+              group = paste(input$year_slider_input)
+            )
+        }
+        return(year_map)
       }
       if (input$map_input == "Month") {
         req(input$month_slider_input)
         month_data <- map_results$event_month_avg
-        color_by_events <- colorNumeric(
-          palette = "viridis",
-          domain = range(month_data$`Avg Events`, na.rm = TRUE)
-        )
-        return(
-          map_results$month_map %>%
+        selected_month_data <- month_data %>%
+          filter(Month == input$month_slider_input)
+        month_data_with_events <- selected_month_data %>%
+          filter(is.finite(`Avg Events`))
+        month_data_without_events <- selected_month_data %>%
+          filter(!is.finite(`Avg Events`))
+        event_values <- month_data$`Avg Events`
+        event_values <- event_values[is.finite(event_values)]
+        month_map <- map_results$month_map
+
+        if (nrow(month_data_with_events) > 0) {
+          color_by_events <- colorNumeric(
+            palette = "viridis",
+            domain = range(event_values)
+          )
+          month_map <- month_map %>%
             addCircleMarkers(
-              data = month_data %>%
-                filter(Month == input$month_slider_input),
+              data = month_data_with_events,
               lng = ~Longitude,
               lat = ~Latitude,
               radius = ~sqrt(`Avg Events`) * 8,
@@ -2297,7 +2331,22 @@ if (is.null(result)) {
               fillOpacity = 0.7,
               group = paste(input$month_slider_input)
             )
-        )
+        }
+        if (nrow(month_data_without_events) > 0) {
+          month_map <- month_map %>%
+            addCircleMarkers(
+              data = month_data_without_events,
+              lng = ~Longitude,
+              lat = ~Latitude,
+              radius = 6,
+              popup = ~paste("Site:", Site, "<br>Avg Events: No data"),
+              color = "#777777",
+              fillColor = "#777777",
+              fillOpacity = 0.7,
+              group = paste(input$month_slider_input)
+            )
+        }
+        return(month_map)
       }
       NULL
     })
@@ -2343,7 +2392,26 @@ if (is.null(result)) {
         paste(map_file_name(), ".png", sep = "")
       },
       content = function(file){
-        mapshot(display_this_map(), file = file, remove_controls = c("layersControl"), vwidth = 700, vheight = 500)
+        tryCatch(
+          mapview::mapshot(
+            display_this_map(),
+            file = file,
+            remove_controls = c("layersControl"),
+            vwidth = 700,
+            vheight = 500
+          ),
+          error = function(error) {
+            error_message <- conditionMessage(error)
+            message("Map download failed: ", error_message)
+            showNotification(
+              paste("Map download failed:", error_message),
+              type = "error",
+              duration = NULL,
+              session = session
+            )
+            stop(error)
+          }
+        )
       }
     )
 
