@@ -176,7 +176,7 @@ elpRApp <- function(){
           card(
             card_header(textOutput("card_1_1")),
             uiOutput("card_1_1_parent_dir"),
-            add_info(textInput("parent_dir_text_in", label = "Or paste the parent folder path", value = ""), "parent_dir"),
+            #add_info(textInput("parent_dir_text_in", label = "Or paste the parent folder path", value = ""), "parent_dir"),
             add_info(shinyDirButton(id = "parent_dir_in", label = NULL, icon = icon("folder-open"), title = "Choose the parent files_for_elpR folder"), "parent_dir"),
             textOutput("parent_dir_recieved"),
             add_info(textInput("deployment_name_in", label = uiOutput("card_1_1_dep_name"), value = "kk_202405_may"), "deployment_name"),
