@@ -138,7 +138,7 @@ elpRApp <- function(){
 
     #______________________________________
     ##### header #####
-    div(class = "title", "ElpR App"),
+    div(class = "title", "elpR App"),
     div(uiOutput("eng_ui")),
     div(uiOutput("french_ui")),
     div(class = "image", imageOutput("logo")),
@@ -1009,7 +1009,7 @@ elpRApp <- function(){
     #______________________________________
     ##### ABOUT #####
     #subtitle
-    subtitle_eng <- "To facilitate the use of the elpR app"
+    subtitle_eng <- "To facilitate the use of the elpR R package"
     subtitle_french <- "Pour faciliter l'utilisation du package elpR"
 
     #tab labels
@@ -2741,7 +2741,7 @@ elpRApp <- function(){
     all_help <- reactive({
       page_break <- HTML("<div style='page-break-after: always;'></div>")
       toc_eng <- HTML(
-        "<h1>ElpR App HELP Documents</h1>
+        "<h1>elpR App HELP Documents</h1>
         <h2>Table of Contents</h2>
         <ul>
           <li>Sound Check</li>
@@ -2755,7 +2755,7 @@ elpRApp <- function(){
         </ul>"
       )
       toc_french <- HTML(
-        "<h1>Documents d'AIDE de l'application ElpR</h1>
+        "<h1>Documents d'AIDE de l'application elpR</h1>
         <h2>Table des matières</h2>
         <ul>
           <li>Sound Check</li>
