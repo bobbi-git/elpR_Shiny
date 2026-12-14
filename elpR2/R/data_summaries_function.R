@@ -30,7 +30,7 @@
 #' \itemize{
 #' \item Install and load necessary packages
 #' \item Read in data provided by the user (sound check files, random dates, selection tables, zero-day tables, sites file)
-#' \item Generate summary tables and plots that are saved to /data_summaries/summary_tables and /data_summaries/summary_plots, respectively
+#' \item Generate summary tables and plots that are saved to the summary_tables and summary_plots sub-folders of the \code{output} folder (by default \code{parent_dir}/data_summaries)
 #' }
 #'
 #' @param parent_dir Folder containing the specific elpR sub-folder structure
@@ -46,6 +46,7 @@
 #' @param site_lat_long A .txt file containing site names with latitude, longitude, vegetation class (optional), strata (optional): See existing files in the "elpR/Files/sites" folder for required structure of .txt file
 #' @param rand_dates_needed If you want 3 random days per week (y/n) *dates are pre-selected in the /rand-days/Rand_dates.csv file
 #' @param events_bad_sound_remove If you want to exclude sounds with less than 23 hrs of sound (y/n)
+#' @param output Folder where the data summaries are saved. Tables go to its summary_tables sub-folder and plots to its summary_plots sub-folder; both are created if missing. Defaults to the data_summaries folder inside \code{parent_dir}
 #'
 #' @return
 #' This function outputs:
@@ -127,6 +128,13 @@
 #'    \item proportionNightEvents: Proportion of nighttime Events to all Events for the month
 #'    \item Year-Month: WeekDate
 #'    }
+#'  \item Summary table files (in the summary_tables folder) for each time period and spatial level. Strata and vegetation class files are written only if those columns are in the sites file:
+#'  \itemize{
+#'    \item Hourly: *_Events_ZeroDays_ExcludeBadSounds_Rand_hourly.txt (every site-hour); mean Events per clock hour in *_Events_Hourly_Profile_AllSites.txt, *_Site.txt, *_Strata.txt and *_VegClass.txt (columns Hour, n_site_days, TotalEvents, MeanEvents, sdEvents, SE)
+#'    \item Daily: *_Events_perDay_AllSites.txt (adds n_sites and MeanEventsPerSite), *_Events_perDay.txt (site), *_Events_perDay_perStrata_byDate.txt, *_Events_perDay_perVegClass.txt, and the overall per-stratum summary *_Events_perDay_perStrata.txt
+#'    \item Weekly: *_Events_AllSites_Weekly_Summaries.txt, *_Events_Site_Weekly_Summaries.txt, *_Events_Strata_Weekly_Summaries.txt, *_Mean_Daily_Events_VegClass_Weekly_Summaries.txt
+#'    \item Monthly: *_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean.txt (all sites), *_MonthlyMean_Site.txt, *_PNNN_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Stratum.txt, *_MonthlyMean_VegClass.txt
+#'  }
 #' }
 #' \item Summary plots
 #'  \itemize{
@@ -145,6 +153,14 @@
 #'    \item monthly_plot_site: Line plots of mean number of daily Events per month by site
 #'    \item monthly_plot_strata: Line plots of mean number of daily Events per month by strata (if strata is provided in sites file)
 #'    \item monthly_plot_strata_overlay: Line plots from monthly_plot_strata on the same graph
+#'    \item hourly_plot_site: Bar plots of mean Events per hour by site
+#'    \item hourly_plot_strata: Bar plots of mean Events per hour by strata (if strata is provided in sites file)
+#'    \item hourly_plot_veg: Bar plots of mean Events per hour by vegetation class (if vegetation class is provided in sites file)
+#'    \item daily_plot_all: Line plot of total Events per date for all sites combined
+#'    \item weekly_plot_all: Line plot of mean number of daily Events per week for all sites combined
+#'    \item weekly_plot_strata_night: weekly_plot_strata with mean nighttime Events per week added (if strata is provided in sites file)
+#'    \item monthly_plot_veg: Line plots of mean number of daily Events per month by vegetation class (if vegetation class is provided in sites file)
+#'    \item monthly_plot_veg_overlay: Line plots from monthly_plot_veg on the same graph
 #'    }
 #'  }
 #' }
@@ -164,7 +180,8 @@ data_summaries_function <- function(
     use_only_sites_provided,
     site_lat_long,
     rand_dates_needed,
-    events_bad_sound_remove
+    events_bad_sound_remove,
+    output = file.path(parent_dir, "data_summaries")
   ){
 
   print("Running data_summaries_function...")
@@ -190,7 +207,12 @@ data_summaries_function <- function(
     } else {print("you want to include all sites that are in the merged selection tables, and will not filter only by sites listed in the site_lat_long file.")
         }
 
-  setwd(paste0(parent_dir, "/data_summaries"))
+  # all tables and plots are written to the user-chosen output folder
+  output <- normalizePath(output, winslash = "/", mustWork = FALSE)
+  dir.create(file.path(output, "summary_tables"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(output, "summary_plots"), recursive = TRUE, showWarnings = FALSE)
+  print(paste("Data summaries will be saved to:", output))
+  setwd(output)
 
     # install and load necessary packages
     det_sum_packages <- c("shiny","dplyr", "tidyverse","stringr","purrr","lubridate","readxl","stargazer","broom","ggplot2")
@@ -338,7 +360,7 @@ data_summaries_function <- function(
       #dim(sound_check_merge_df2)
       #str(sound_check_merge_df2)
       #unique(sound_check_merge_df2$`Exclude (y/e)`, na.rm=T)
-      write.table(sound_check_merge_df2,paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_soundCheck_merged.txt",sep=""),sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
+      write.table(sound_check_merge_df2,paste(output,"/summary_tables/",proj_dep_name,"_soundCheck_merged.txt",sep=""),sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
       print(paste("Minimum Sound Check Date",min(sound_check_merge_df2$'File Start DateTime', na.rm = TRUE),sep=" ")) # 2017-10-02 WAT
       print(paste("Maximum Sound Check Date",max(sound_check_merge_df2$'File Start DateTime', na.rm = TRUE),sep = " ")) # 2023-11-27 WAT
       print(paste("Total hours of sounds in this dataset:",round(sum(sound_check_merge_df2$`File Duration (s)`, na.rm=TRUE)/60/60, digits = 4),sep= " "))
@@ -395,12 +417,12 @@ data_summaries_function <- function(
   print(paste("Minimum Event selection table date:",min(events_dets_df$`File Start DateTime`, na.rm = TRUE),sep=" "))
   print(paste("Maximum Event selection table date:",max(events_dets_df$`File Start DateTime`, na.rm = TRUE),sep=" "))
   print(paste("Total detected Events:",sum(events_dets_df$Count, na.rm = TRUE),sep=" ")) # 2382 Events
-  write.table(events_dets_df,paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_events_SSTs_merged.txt",sep=""),sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
+  write.table(events_dets_df,paste(output,"/summary_tables/",proj_dep_name,"_events_SSTs_merged.txt",sep=""),sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
 
 
   ##### Zero-Days Tables  #####
   # selection tables with 0 hori-harm detections at filtered score threshold on rand dates
-    if(exists(zero_txt)){
+    if(!is.null(zero_txt) && length(zero_txt) == 1 && nzchar(zero_txt) && dir.exists(zero_txt)){
       zero_days<-list.files(path = zero_txt,recursive=T,full.names=TRUE, pattern = "*.txt") # list all the selection tables in the selection_tables folder
       zero_days_list <- lapply(zero_days, function(x) {
         normalize_detection_table(
@@ -441,7 +463,7 @@ data_summaries_function <- function(
 
   #create table for every hour from the first to last in detector files
   # combing events and zero days
-    if(exists(zero_txt)){
+    if(!is.null(zero_txt) && length(zero_txt) == 1 && nzchar(zero_txt) && dir.exists(zero_txt)){
       events_dets_df_zero <- full_join(events_dets_df,zero_days_df2)
       print(paste("Total Events in merged table:",sum(events_dets_df_zero$Count,na.rm=T), sep = " ")) # 2382
       print(paste("Min date in merged table:",min(events_dets_df_zero$Date), sep = " "))
@@ -457,8 +479,10 @@ data_summaries_function <- function(
   # add sound check (if user requested)
     if(events_bad_sound_remove == "y"| sound_check_include == "y"){
            events_dets_df_zero <- full_join(events_dets_df_zero,sound_check_merge_df2) # merge det df with sound check
+           # PATCH: drop every row (detections, zero-days and sound-check rows) that belongs to an excluded file
+           excluded_files <- unique(sound_check_merge_df2$`File Name`[sound_check_merge_df2$`Exclude (y/e)` %in% c("y", "Y", "e", "E")])
            events_dets_df_zero <- events_dets_df_zero %>%
-             filter(is.na(`Exclude (y/e)`) | !(`Exclude (y/e)` %in% c("y", "Y","e")))
+             filter(!(`File Name` %in% excluded_files))
           }
   # sum(events_dets_df_zero$`Event Count`, na.rm = T)
   # unique(events_dets_df_zero$`Exclude (y/e)`,na.rm=T)
@@ -467,6 +491,7 @@ data_summaries_function <- function(
   # Note: For Deployments 2-3, 3 random dates were selected to be consistent with the other deployments (dep 01 is missing)
     if(rand_dates_needed == "y"){
           #events_dets_df_zero <- events_dets_df_zero[,-14] # WHY IS THE  14TH COLUMN REMOVED HERE?
+          events_dets_df_zero <- dplyr::select(events_dets_df_zero, -dplyr::any_of("Rand")) # PATCH: zero-days tables already have a blank Rand column
           events_dets_df_zero <- left_join(events_dets_df_zero,elp_rand, by = "Date") # combine rand dates with Event table
           events_dets_df_zero <- events_dets_df_zero %>% filter(`Rand` == "rand")# remove nonRand dates
     }
@@ -555,7 +580,7 @@ data_summaries_function <- function(
   #unique(events_hrly$Site)
   #sum(events_hrly$`Sum Events`,na.rm=T) #36236
 
-  write.table(events_hrly,paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_Events_ZeroDays_ExcludeBadSounds_Rand_hourly.txt",sep=""),
+  write.table(events_hrly,paste(output,"/summary_tables/",proj_dep_name,"_Events_ZeroDays_ExcludeBadSounds_Rand_hourly.txt",sep=""),
              sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
 
   nightEvents <- sum(events_hrly$`Sum Events`[events_hrly$DayNight == "Night"],na.rm=TRUE)  #38791
@@ -587,6 +612,115 @@ data_summaries_function <- function(
                          x = "Hour")
 
 
+
+  #### HELPERS FOR SUMMARY TABLES ####
+  # write a tab-delimited table to the summary_tables folder
+  write_summary_table <- function(df, suffix) {
+    write.table(df, paste0(output, "/summary_tables/", proj_dep_name, suffix),
+                sep = '\t', na = "", col.names = TRUE, row.names = FALSE, quote = FALSE, append = FALSE)
+  }
+
+  # mean Events per clock hour, for all sites or within each group (Site, Strata, Vegetation Class)
+  summarise_hourly_profile <- function(df, group_vars = character(0)) {
+    df %>%
+      dplyr::filter(!is.na(Hour)) %>%
+      dplyr::group_by(across(all_of(c(group_vars, "Hour")))) %>%
+      dplyr::summarise(
+        n_site_days = sum(!is.na(`Sum Events`)),
+        TotalEvents = sum(`Sum Events`, na.rm = TRUE),
+        MeanEvents = if (n_site_days == 0) NA_real_ else mean(`Sum Events`, na.rm = TRUE),
+        sdEvents = if (n_site_days < 2) NA_real_ else sd(`Sum Events`, na.rm = TRUE),
+        SE = sdEvents / sqrt(n_site_days),
+        .groups = "drop"
+      ) %>%
+      dplyr::arrange(across(all_of(c(group_vars, "Hour"))))
+  }
+
+  # weekly summary of daily Events (same columns as the Site/Strata/Vegetation Class weekly tables)
+  summarise_weekly <- function(df, group_vars = character(0)) {
+    out <- df %>%
+      dplyr::filter(!is.na(WeekDate)) %>%
+      dplyr::group_by(across(all_of(c(group_vars, "WeekDate")))) %>%
+      dplyr::summarise(
+        MeanDailyEvents = if(all(is.na(`total_Events`))) NA_real_
+        else mean(`total_Events`, na.rm=TRUE),
+        sdDailyEvents = if(all(is.na(`total_Events`))) NA_real_
+        else sd(`total_Events`, na.rm=TRUE),
+        n = dplyr::n(),
+        seDailyEvents = sdDailyEvents/sqrt(n),
+        maxDailyEvents = if(all(is.na(`total_Events`))) NA_real_
+        else max(`total_Events`, na.rm=TRUE),
+        minDailyEvents = if(all(is.na(`total_Events`))) NA_real_
+        else min(`total_Events`, na.rm=TRUE),
+        sumEvents = if(all(is.na(`total_Events`))) NA_real_
+        else sum(`total_Events`, na.rm=TRUE),
+        sumEventsNight = if(all(is.na(`night_total`))) NA_real_
+        else sum(`night_total`, na.rm=TRUE),
+        meanEventsNight = if(all(is.na(`night_total`))) NA_real_
+        else mean(`night_total`, na.rm=TRUE),
+        sdEventsNight = if(all(is.na(`night_total`))) NA_real_
+        else sd(`night_total`, na.rm=TRUE),
+        seEventsNight = sdEventsNight/sqrt(n),
+        PropNightEvents = round(sumEventsNight/sumEvents, digit = 3),
+        SumEventsPerDaysSampled = round(sumEvents/n,digit=3),
+        SumNightEventsPerDaysSampled = round(sumEventsNight/n,digit=3),
+        .groups = "drop"
+      )
+    out$PropNightEvents[is.nan(out$PropNightEvents)] <- NA
+    out
+  }
+
+  # monthly summary of daily Events (same columns as the Site/Strata monthly tables)
+  summarise_monthly <- function(df, group_vars = character(0)) {
+    out <- df %>%
+      dplyr::filter(!is.na(Year), !is.na(Month)) %>%
+      dplyr::group_by(across(all_of(c("Year", "Month", group_vars)))) %>%
+      dplyr::summarise(
+        MeanDailyEvents = if(all(is.na(total_Events))) NA_real_
+        else mean(total_Events, na.rm=TRUE),
+        sdDailyEvents = if(all(is.na(total_Events))) NA_real_
+        else sd(total_Events, na.rm=TRUE),
+        n = n(),
+        seDailyEvents = sdDailyEvents/sqrt(n),
+        maxDailyEvents = if(all(is.na(total_Events))) NA_real_
+        else max(total_Events, na.rm=TRUE),
+        minDailyEvents = if(all(is.na(total_Events))) NA_real_
+        else min(total_Events, na.rm=TRUE),
+        sumEvents = if(all(is.na(total_Events))) NA_real_
+        else sum(total_Events, na.rm=TRUE),
+        sumNightEvents = if(all(is.na(night_total))) NA_real_
+        else sum(night_total,na.rm=TRUE),
+        meanNightEvents = if(all(is.na(night_total))) NA_real_
+        else mean(night_total,na.rm=TRUE),
+        proportionNightEvents = sumNightEvents/sumEvents,
+        .groups = "drop"
+      )
+    out$proportionNightEvents[is.nan(out$proportionNightEvents)] <- NA
+    out$`Year-Month` <- as.Date(paste(out$Year, out$Month, "01", sep = "-"))
+    out
+  }
+
+  ##### hourly profile tables (mean Events per clock hour) #####
+  write_summary_table(summarise_hourly_profile(events_hrly), "_Events_Hourly_Profile_AllSites.txt")
+  write_summary_table(summarise_hourly_profile(events_hrly, "Site"), "_Events_Hourly_Profile_Site.txt")
+
+  ##### Events per hour by site / strata / vegetation class #####
+  events_hr_plot_site <- events_hr_plot +
+    facet_wrap(~Site) +
+    labs(title = "Mean Events Per Hour by Site")
+  if("Strata" %in% names(events_hrly)){
+    write_summary_table(summarise_hourly_profile(events_hrly, "Strata"), "_Events_Hourly_Profile_Strata.txt")
+    events_hr_plot_strata <- events_hr_plot +
+      facet_wrap(~Strata) +
+      labs(title = "Mean Events Per Hour by Strata")
+  }
+  if("Vegetation Class" %in% names(events_hrly)){
+    write_summary_table(summarise_hourly_profile(events_hrly, "Vegetation Class"), "_Events_Hourly_Profile_VegClass.txt")
+    events_hr_plot_veg <- events_hr_plot +
+      facet_wrap(~`Vegetation Class`) +
+      labs(title = "Mean Events Per Hour by Vegetation Class")
+  }
+
   #### DAILY SUMMARIES ####
   # summarize daily Events from hourly table
   daily_site_summary <- events_hrly %>%
@@ -612,7 +746,7 @@ data_summaries_function <- function(
   print(paste("Total Events per day for all dates:",sum(daily_site_summary$total_Events, na.rm=TRUE),sep=" ")) #36656
 
   write.table(daily_site_summary,
-              paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_Events_perDay.txt",sep=""),
+              paste(output,"/summary_tables/",proj_dep_name,"_Events_perDay.txt",sep=""),
               sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
 
 
@@ -653,6 +787,36 @@ data_summaries_function <- function(
          y = "Total Events",
          x = "Date")
 
+  ##### daily for all sites combined #####
+  daily_all_summary <- events_hrly %>%
+    dplyr::filter(!is.na(Date)) %>%
+    dplyr::group_by(Date, WeekDate) %>%
+    dplyr::summarise(
+      total_Events = sum(`Sum Events`, na.rm = FALSE),
+      n_sites = dplyr::n_distinct(Site),   # number of sites sampled on this date
+      n_hours = dplyr::n(),
+      night_total = sum(`Sum Events`[DayNight == "Night"], na.rm = FALSE),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      MeanEventsPerSite = total_Events/n_sites,
+      prop_night = night_total/total_Events,
+      prop_day = (total_Events-night_total)/total_Events
+    )
+  print(paste("Total Events per day for all sites combined:",sum(daily_all_summary$total_Events, na.rm=TRUE),sep=" "))
+  daily_all_summary_complete <- left_join(data.frame(Date = date_range), daily_all_summary, by = "Date")
+  write_summary_table(daily_all_summary_complete, "_Events_perDay_AllSites.txt")
+  Events_daily_all_plot <- ggplot(as.data.frame(daily_all_summary_complete), aes(x = Date, y = total_Events)) +
+    geom_line(na.rm=TRUE) +
+    theme_bw() +
+    expand_limits(y = 0) +
+    scale_x_date(date_breaks = "4 month", date_labels = "%b-%Y")+
+    theme(axis.text.x=element_text(angle=60, hjust=1),plot.title = element_text(hjust = 0.5),
+          panel.grid.major = element_line(colour="white", size=0.5))+
+    labs(title = "Total Events per Date (All Sites)",
+         y = "Total Events",
+         x = "Date")
+
   ##### daily per strata #####
   if("Strata" %in% names(daily_site_summary)){
     daily_strata_summary <- events_hrly %>%
@@ -671,6 +835,7 @@ data_summaries_function <- function(
       Strata = unique(daily_strata_summary$Strata))
     # Join this with your original data
     daily_strata_summary_complete <- left_join(complete_dates2, daily_strata_summary)
+    write_summary_table(daily_strata_summary_complete, "_Events_perDay_perStrata_byDate.txt")
     Events_daily_strata_plot <- ggplot(as.data.frame(daily_strata_summary_complete), aes(x = Date, y = total_Events, group = Strata)) +
       geom_line(na.rm=TRUE) +
       theme_bw() +
@@ -698,7 +863,7 @@ data_summaries_function <- function(
       ungroup()
     View(events_daily_strata_table)
     write.table(events_daily_strata_table,
-                paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_Events_perDay_perStrata.txt",sep=""),
+                paste(output,"/summary_tables/",proj_dep_name,"_Events_perDay_perStrata.txt",sep=""),
                 sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
 
   }
@@ -736,7 +901,7 @@ data_summaries_function <- function(
            x = "Date")
 
     write.table(daily_veg_summary_complete,
-                paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_Events_perDay_perVegClass.txt",sep=""),
+                paste(output,"/summary_tables/",proj_dep_name,"_Events_perDay_perVegClass.txt",sep=""),
                 sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
   }
 
@@ -774,7 +939,7 @@ data_summaries_function <- function(
   Event_weekly_means_site$PropNightEvents[is.nan(Event_weekly_means_site$PropNightEvents)] <- NA # remove NaN from proportion calc.
   #stem(Event_weekly_means_site$PropNightEvents) # look at the distribution of night Event proportions
 
-  write.table(Event_weekly_means_site,paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,
+  write.table(Event_weekly_means_site,paste(output,"/summary_tables/",proj_dep_name,
                                              "_Events_Site_Weekly_Summaries.txt",sep=""),
               sep='\t',na="",col.names=TRUE,row.names=FALSE,
               quote=FALSE, append=FALSE)
@@ -822,6 +987,26 @@ data_summaries_function <- function(
       geom_smooth(method='lm', se = TRUE, size = 1.2, linetype = "dashed")
   }
 
+  ##### weekly for all sites combined #####
+  Event_weekly_means_all <- summarise_weekly(daily_site_summary)
+  Event_weekly_means_all_complete <- left_join(data.frame(WeekDate = week_range), Event_weekly_means_all, by = "WeekDate")
+  write_summary_table(Event_weekly_means_all_complete, "_Events_AllSites_Weekly_Summaries.txt")
+  EventWklyAll <- ggplot(as.data.frame(Event_weekly_means_all_complete), aes(x=as.Date(WeekDate),y=MeanDailyEvents))+
+    geom_line(na.rm = TRUE)+
+    geom_point(na.rm = TRUE)+
+    geom_errorbar(aes(ymin = MeanDailyEvents - seDailyEvents,
+                      ymax = MeanDailyEvents + seDailyEvents),
+                  width = 0.2, na.rm = TRUE)+
+    geom_smooth(method='lm', se = TRUE, size = 1.2, linetype = "dashed", na.rm = TRUE)+
+    theme_bw() +
+    expand_limits(y = 0) +
+    scale_x_date(date_breaks = "6 month", date_labels = "%b-%Y") +
+    theme(axis.text.x=element_text(angle=60, hjust=1),plot.title = element_text(hjust = 0.5),
+          panel.grid.major = element_line(colour="white", size=0.5))+
+    labs(title = "Mean Daily Events per Week (All Sites)",
+         x = "Week (month-year)",
+         y = "Mean Daily Events per Week (±SE)")
+
   ##### weekly per strata #####
   # DOES NOT ALLOW FOR GAPS IN THE DATA
   if("Strata" %in% names(daily_site_summary)){
@@ -859,7 +1044,7 @@ data_summaries_function <- function(
     Event_weekly_means_strata_complete <- left_join(complete_weeks_strat, Event_weekly_means_strata, by = c("Strata","WeekDate"))
     #save table
     #View(Event_weekly_means_strata_complete)
-    write.table(Event_weekly_means_strata_complete,paste0(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,
+    write.table(Event_weekly_means_strata_complete,paste0(output,"/summary_tables/",proj_dep_name,
                                                           "_Events_Strata_Weekly_Summaries.txt"),
                 sep='\t',na="",col.names=TRUE,row.names=FALSE,
                 quote=FALSE, append=FALSE)
@@ -1003,7 +1188,7 @@ data_summaries_function <- function(
            x = "Week (month-year)",
            y = "Mean Daily Events per Week (±SE)")
 
-    write.table(Event_weekly_means_veg_complete,paste0(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,
+    write.table(Event_weekly_means_veg_complete,paste0(output,"/summary_tables/",proj_dep_name,
                                                        "_Mean_Daily_Events_VegClass_Weekly_Summaries.txt"),
                 sep='\t',na="",col.names=TRUE,row.names=FALSE,
                 quote=FALSE, append=FALSE)
@@ -1046,7 +1231,7 @@ data_summaries_function <- function(
     mutate(month_group = cumsum(c(TRUE, diff(as.numeric(`Year-Month`)) > 31))) %>%
     ungroup()
   write.table(Event_monthly_means_site,
-              paste0(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Site.txt"),
+              paste0(output,"/summary_tables/",proj_dep_name,"_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Site.txt"),
               sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
 
   # plot monthly means by site
@@ -1091,7 +1276,7 @@ data_summaries_function <- function(
   sum(Event_monthly_means$sumEvents, na.rm=T) #36236
   Event_monthly_means$`Year-Month` <- as.Date(paste(Event_monthly_means$Year, Event_monthly_means$Month, "01", sep = "-"))
   write.table(Event_monthly_means,
-              paste0(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean.txt"),
+              paste0(output,"/summary_tables/",proj_dep_name,"_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean.txt"),
               sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
 
   # Create complete time series
@@ -1148,7 +1333,7 @@ data_summaries_function <- function(
             title = "Monthly Means Linear Regression Summary",
             covariate.labels = "Time",
             report = "vc*spt",
-            out = paste(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_monthly_means_regression_summary.txt",sep=""))
+            out = paste(output,"/summary_tables/",proj_dep_name,"_monthly_means_regression_summary.txt",sep=""))
 
   ##### mean daily per month by stratum #####
   if("Strata" %in% names(daily_site_summary)){
@@ -1176,7 +1361,7 @@ data_summaries_function <- function(
     sum(Event_monthly_means_stratum$sumEvents, na.rm=T) #36236
     Event_monthly_means_stratum$`Year-Month` <- as.Date(paste(Event_monthly_means_stratum$Year, Event_monthly_means_stratum$Month, "01", sep = "-"))
     write.table(Event_monthly_means_stratum,
-                paste0(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_PNNN_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Stratum.txt"),
+                paste0(output,"/summary_tables/",proj_dep_name,"_PNNN_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Stratum.txt"),
                 sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
   }
 
@@ -1278,7 +1463,70 @@ data_summaries_function <- function(
               column.labels = strata_models$Strata,
               intercept.bottom = FALSE,
               report = "vc*spt",
-              out = paste0(parent_dir,"/data_summaries/summary_tables/",proj_dep_name,"_stratum_regression_results.txt"))
+              out = paste0(output,"/summary_tables/",proj_dep_name,"_stratum_regression_results.txt"))
+  }
+
+
+  ##### mean daily per month by vegetation class #####
+  if("Vegetation Class" %in% names(daily_site_summary)){
+    Event_monthly_means_veg <- summarise_monthly(daily_site_summary, "Vegetation Class")
+    write_summary_table(Event_monthly_means_veg, "_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_VegClass.txt")
+
+    # complete month x vegetation class grid so gaps are not joined in the plots
+    all_months_veg <- seq.Date(
+      from = min(Event_monthly_means_veg$`Year-Month`, na.rm=TRUE),
+      to = max(Event_monthly_means_veg$`Year-Month`, na.rm=TRUE),
+      by = "month"
+    )
+    Event_monthly_veg_complete <- expand.grid(
+      `Year-Month` = all_months_veg,
+      `Vegetation Class` = unique(Event_monthly_means_veg$`Vegetation Class`),
+      stringsAsFactors = FALSE
+    ) %>%
+      as_tibble() %>%
+      left_join(Event_monthly_means_veg, by = c("Year-Month", "Vegetation Class"))
+
+    Event_monthly_means_veg_plot <- ggplot(as.data.frame(Event_monthly_veg_complete),
+                                           aes(x=`Year-Month`,y=MeanDailyEvents))+
+      geom_errorbar(aes(ymin=MeanDailyEvents-seDailyEvents,
+                        ymax=MeanDailyEvents+seDailyEvents),
+                    width=.1, na.rm = TRUE) +
+      geom_line(color = "dark blue", na.rm = TRUE)+
+      geom_point(na.rm = TRUE)+
+      geom_smooth(method='lm', aes(color = `Vegetation Class`), na.rm = TRUE) +
+      scale_color_viridis_d()+
+      facet_wrap(~`Vegetation Class`)+
+      scale_x_date(date_breaks = "6 months",
+                   date_labels = "%b-%Y")+
+      theme(axis.text.x = element_text(angle = 60, hjust = 1),
+            plot.title = element_text(hjust = 0.5),
+            panel.grid.major = element_line(colour = "white"),
+            panel.grid.minor = element_blank())+
+      labs(title = "Average Number of Events per Day per Month by Vegetation Class",
+           x = "Date (Month-Year)",
+           y = "Average Number of Events per Day (+/- SE)")
+
+    Event_monthly_means_veg_plot_overlay <- ggplot(as.data.frame(Event_monthly_veg_complete),
+                                                   aes(x=`Year-Month`, y=MeanDailyEvents, color=`Vegetation Class`))+
+      geom_errorbar(aes(ymin=MeanDailyEvents-seDailyEvents,
+                        ymax=MeanDailyEvents+seDailyEvents),
+                    width=.1, alpha=0.5, na.rm = TRUE) +
+      geom_line(na.rm = TRUE) +
+      geom_point(na.rm = TRUE)+
+      geom_smooth(method='lm', aes(fill = `Vegetation Class`), alpha = 0.2, na.rm = TRUE) +
+      scale_color_viridis_d() +
+      scale_fill_viridis_d() +
+      scale_x_date(date_breaks = "6 months",
+                   date_labels = "%b-%Y")+
+      theme_bw() +
+      theme(axis.text.x = element_text(angle = 60, hjust = 1),
+            plot.title = element_text(hjust = 0.5),
+            panel.grid.major = element_line(colour = "gray90"),
+            panel.grid.minor = element_blank(),
+            legend.position = "top")+
+      labs(title = "Average Number of Events per Day per Month by Vegetation Class",
+           x = "Date (Month-Year)",
+           y = "Average Number of Events per Day (+/- SE)")
   }
 
 
@@ -1287,11 +1535,14 @@ data_summaries_function <- function(
   save_list <- list(
     total_plot = events_hrly_Date_plot,
     night_day_plot = events_hrly_nightday_plot,
-    hourly_plot = events_hr_plot,
+    hourly_plot = events_hr_plot,            # hourly, all sites
+    hourly_plot_site = events_hr_plot_site,
 
+    daily_plot_all = Events_daily_all_plot,
     daily_plot_site = Events_daily_site_plot,
+    weekly_plot_all = EventWklyAll,
     weekly_plot_site = EventWklySite,
-    monthly_plot = Event_monthly_means_plot,
+    monthly_plot = Event_monthly_means_plot,  # monthly, all sites
     monthly_plot_site = Event_monthly_means_site_plot
   )
 
@@ -1300,8 +1551,10 @@ data_summaries_function <- function(
     save_list <- c(
       save_list,
       list(
+        hourly_plot_strata = events_hr_plot_strata,
         daily_plot_strata = Events_daily_strata_plot,
         weekly_plot_strata = EventWklyStrata,
+        weekly_plot_strata_night = EventWklyStrata_WithNight,
         monthly_plot_strata = Event_monthly_means_stratum_plot,
         monthly_plot_strata_overlay = Event_monthly_means_stratum_plot_overlay
       )
@@ -1313,8 +1566,11 @@ data_summaries_function <- function(
     save_list <- c(
       save_list,
       list(
+        hourly_plot_veg = events_hr_plot_veg,
         daily_plot_veg = Events_daily_veg_plot,
-        weekly_plot_veg = EventWklyVeg
+        weekly_plot_veg = EventWklyVeg,
+        monthly_plot_veg = Event_monthly_means_veg_plot,
+        monthly_plot_veg_overlay = Event_monthly_means_veg_plot_overlay
       )
     )
   }
@@ -1329,7 +1585,7 @@ data_summaries_function <- function(
       data_description <- if (is.data.frame(plot_data)) paste(nrow(plot_data), "rows") else "layer-defined data"
       print(paste("Saving plot:", plot_name, "with", data_description))
       safe_ggsave(
-        filename = paste0(parent_dir,"/data_summaries/summary_plots/",proj_dep_name,"_",plot_name,".png"),
+        filename = paste0(output,"/summary_plots/",proj_dep_name,"_",plot_name,".png"),
         plot = save_list[[plot_name]],
         width = 10,
         height = 8
@@ -1338,10 +1594,10 @@ data_summaries_function <- function(
   }
 
   # Write all plots into an .Rds file
-  #saveRDS(save_list, paste0(parent_dir,"/data_summaries/summary_plots/",proj_dep_name,"_saved_plots.Rds"))
+  #saveRDS(save_list, paste0(output,"/summary_plots/",proj_dep_name,"_saved_plots.Rds"))
 
   # testing new rds save option
-  out_dir <- file.path(parent_dir, "data_summaries", "summary_plots")
+  out_dir <- file.path(output, "summary_plots")
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
   final_path <- file.path(out_dir, paste0(proj_dep_name, "_saved_plots.Rds"))

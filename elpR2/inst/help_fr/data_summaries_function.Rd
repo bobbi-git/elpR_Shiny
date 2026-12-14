@@ -17,7 +17,8 @@ data_summaries_function(
   use_only_sites_provided,
   site_lat_long,
   rand_dates_needed,
-  events_bad_sound_remove
+  events_bad_sound_remove,
+  output = file.path(parent_dir, "data_summaries")
 )
 }
 \arguments{
@@ -46,6 +47,8 @@ data_summaries_function(
 \item{rand_dates_needed}{Indique si vous souhaitez 3 jours aléatoires par semaine (y/n) *les dates sont présélectionnées dans le fichier /rand-days/Rand_dates.csv}
 
 \item{events_bad_sound_remove}{Indique si vous souhaitez exclure les sons comptant moins de 23 h de son (y/n)}
+
+\item{output}{Dossier où les résumés de données sont enregistrés. Les tableaux sont placés dans son sous-dossier summary_tables et les graphiques dans son sous-dossier summary_plots ; ces sous-dossiers sont créés s'ils n'existent pas. Par défaut, il s'agit du dossier data_summaries situé dans \code{parent_dir}}
 }
 \value{
 Cette fonction produit :
@@ -127,6 +130,13 @@ Cette fonction produit :
 \item proportionNightEvents : proportion d'événements nocturnes par rapport à l'ensemble des événements pour le mois
 \item Year-Month : WeekDate
 }
+\item Fichiers de tableaux récapitulatifs (dans le dossier summary_tables) pour chaque période et chaque niveau spatial. Les fichiers par strate et par classe de végétation ne sont créés que si ces colonnes figurent dans le fichier des sites :
+\itemize{
+\item Horaire : *_Events_ZeroDays_ExcludeBadSounds_Rand_hourly.txt (chaque heure de chaque site) ; nombre moyen d'événements par heure dans *_Events_Hourly_Profile_AllSites.txt, *_Site.txt, *_Strata.txt et *_VegClass.txt (colonnes Hour, n_site_days, TotalEvents, MeanEvents, sdEvents, SE)
+\item Journalier : *_Events_perDay_AllSites.txt (ajoute n_sites et MeanEventsPerSite), *_Events_perDay.txt (site), *_Events_perDay_perStrata_byDate.txt, *_Events_perDay_perVegClass.txt, ainsi que le résumé global par strate *_Events_perDay_perStrata.txt
+\item Hebdomadaire : *_Events_AllSites_Weekly_Summaries.txt, *_Events_Site_Weekly_Summaries.txt, *_Events_Strata_Weekly_Summaries.txt, *_Mean_Daily_Events_VegClass_Weekly_Summaries.txt
+\item Mensuel : *_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean.txt (tous les sites), *_MonthlyMean_Site.txt, *_PNNN_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Stratum.txt, *_MonthlyMean_VegClass.txt
+}
 }
 \item Graphiques récapitulatifs
 \itemize{
@@ -145,6 +155,14 @@ Cette fonction produit :
 \item monthly_plot_site : graphiques linéaires du nombre moyen d'événements journaliers par mois, par site
 \item monthly_plot_strata : graphiques linéaires du nombre moyen d'événements journaliers par mois, par strate (si la strate est fournie dans le fichier des sites)
 \item monthly_plot_strata_overlay : graphiques linéaires de monthly_plot_strata superposés sur le même graphique
+\item hourly_plot_site : diagrammes en barres du nombre moyen d'événements par heure, par site
+\item hourly_plot_strata : diagrammes en barres du nombre moyen d'événements par heure, par strate (si la strate est fournie dans le fichier des sites)
+\item hourly_plot_veg : diagrammes en barres du nombre moyen d'événements par heure, par classe de végétation (si la classe de végétation est fournie dans le fichier des sites)
+\item daily_plot_all : graphique linéaire du nombre total d'événements par date pour l'ensemble des sites
+\item weekly_plot_all : graphique linéaire du nombre moyen d'événements journaliers par semaine pour l'ensemble des sites
+\item weekly_plot_strata_night : weekly_plot_strata avec, en plus, le nombre moyen d'événements nocturnes par semaine (si la strate est fournie dans le fichier des sites)
+\item monthly_plot_veg : graphiques linéaires du nombre moyen d'événements journaliers par mois, par classe de végétation (si la classe de végétation est fournie dans le fichier des sites)
+\item monthly_plot_veg_overlay : graphiques linéaires de monthly_plot_veg superposés sur le même graphique
 }
 }
 }
@@ -156,7 +174,7 @@ Cette fonction va :
 \itemize{
 \item Installer et charger les packages nécessaires
 \item Lire les données fournies par l'utilisateur (fichiers de sound check, dates aléatoires, tables de sélection, tables des jours à zéro, fichier des sites)
-\item Générer des tableaux et des graphiques récapitulatifs, enregistrés respectivement dans /data_summaries/summary_tables et /data_summaries/summary_plots
+\item Générer des tableaux et des graphiques récapitulatifs, enregistrés respectivement dans les sous-dossiers summary_tables et summary_plots du dossier \code{output} (par défaut \code{parent_dir}/data_summaries)
 }
 }
 \author{

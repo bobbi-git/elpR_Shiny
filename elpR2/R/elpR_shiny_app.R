@@ -1740,6 +1740,12 @@ elpRApp <- function(){
     #BUTTON: run summary
     observeEvent(input$run_summary_in, {
       req(parent_dir_path())
+      # INPUT 5: folder chosen for the data summaries output
+      summary_output_value <- parseDirPath(volumes, input$summary_folder_in)
+      if (length(summary_output_value) == 0 || !nzchar(summary_output_value)) {
+        showNotification("Please input a folder to output data summaries!", type = "error")
+        return()
+      }
       if(input$sound_check_include_in == "Yes"){
         sound_check_include_value = "y"
         sound_check_folder_value = parseDirPath(volumes, input$sound_check_folder_in)
@@ -1778,7 +1784,8 @@ elpRApp <- function(){
         use_only_sites_provided = use_only_sites_provided_value,
         site_lat_long = sites_lat_long_value,
         rand_dates_needed = rand_dates_needed_value,
-        events_bad_sound_remove = events_bad_sound_remove_value
+        events_bad_sound_remove = events_bad_sound_remove_value,
+        output = summary_output_value
       )
       output$run_summary_output <- renderPrint({
         result
@@ -1893,12 +1900,12 @@ elpRApp <- function(){
           selectInput(
             "plot_input",
             label = textOutput("card_2_6_1_plot_input"),
-            choices = list("Total Rumbles",
-                           "Night vs Day Rumbles",
-                           "Rumbles per Hour",
-                           "Rumbles per Day",
-                           "Rumbles per Week",
-                           "Rumbles per Month"),
+            choices = list("Total Events",
+                           "Night vs Day Events",
+                           "Events per Hour",
+                           "Events per Day",
+                           "Events per Week",
+                           "Events per Month"),
             selected = NULL)
         )
       )
@@ -1912,23 +1919,20 @@ elpRApp <- function(){
       removeUI(selector = "#overlay_input_div", multiple = TRUE, immediate = TRUE)
 
       #display drop-down menu
-      if(input$plot_input == "Rumbles per Hour" |
-         input$plot_input == "Rumbles per Day" |
-         input$plot_input == "Rumbles per Week" |
-         input$plot_input == "Rumbles per Month"){
+      if(input$plot_input %in% c("Events per Hour", "Events per Day", "Events per Week", "Events per Month")){
         insertUI(
           selector = "#placeholder",
           where = "beforeBegin",
           ui = div(
             id = "facet_wrap_input_div",
             selectInput("facet_wrap_input", label = textOutput("card_2_6_1_facet"),
-                        choices = list("Default", "Site", "Strata", "Vegetation Class"), selected = "Default")
+                        choices = list("All Sites", "Site", "Strata", "Vegetation Class"), selected = "All Sites")
           )
         )
       }
     })
 
-    #customize night annotation options (for weekly rumbles by strata)
+    #customize night annotation options (for weekly events by strata)
     observeEvent(input$facet_wrap_input, {
       #remove existing drop-down menus before adding more
       removeUI(selector = "#night_annot_input_div", multiple = TRUE, immediate = TRUE)
@@ -1937,7 +1941,7 @@ elpRApp <- function(){
       }
 
       #display drop-down menu
-      if(input$plot_input == "Rumbles per Week" &
+      if(input$plot_input == "Events per Week" &
          !is.null(input$facet_wrap_input) &
          input$facet_wrap_input == "Strata"){
         insertUI(
@@ -1946,24 +1950,24 @@ elpRApp <- function(){
           ui = div(
             id = "night_annot_input_div",
             selectInput("night_annot_input", label = textOutput("card_2_6_1_night"),
-                        choices = list("Default", "Night Rumbles"), selected = "Default")
+                        choices = list("Default", "Night Events"), selected = "Default")
           )
         )
       }
     })
 
-    #customize regression overlay options (for monthly rumbles by strata)
+    #customize regression overlay options (for monthly events by strata or vegetation class)
     observeEvent(input$facet_wrap_input, {
       #remove existing drop-down menus before adding more
       removeUI(selector = "#overlay_input_div", multiple = TRUE, immediate = TRUE)
-      if (input$facet_wrap_input != "Strata") {
+      if (!(input$facet_wrap_input %in% c("Strata", "Vegetation Class"))) {
         shinyjs::runjs("Shiny.setInputValue('overlay_input', null);")
       }
 
       #display drop-down menu
-      if(input$plot_input == "Rumbles per Month" &
+      if(input$plot_input == "Events per Month" &
          !is.null(input$facet_wrap_input) &
-         input$facet_wrap_input == "Strata"){
+         input$facet_wrap_input %in% c("Strata", "Vegetation Class")){
         insertUI(
           selector = "#placeholder",
           where = "beforeBegin",
@@ -1978,7 +1982,7 @@ elpRApp <- function(){
 
     #select plots based on drop-down menu selections
     #helper function to check if plot exists in user's .Rds file
-    check_plot_existence <- function(plot_var, message = "No plot available for this option."){
+    check_plot_existence <- function(plot_var, message = "No plot available for this option. Plots files made before this option was added need Data Summaries to be run again."){
       if(!is.null(plot_var)){
         plot_var
       } else{
@@ -1987,38 +1991,57 @@ elpRApp <- function(){
         )
       }
     }
+    #hourly plots by site/strata/vegetation class: use the saved plot, or (for plots files
+    #made before these were saved) facet the all-sites hourly plot
+    hourly_by <- function(saved_name, facet_col){
+      p <- saved_plots()[[saved_name]]
+      if(!is.null(p)) return(p)
+      base <- check_plot_existence(saved_plots()$hourly_plot)
+      check_plot_existence(if (facet_col %in% names(base$data)) base + facet_wrap(stats::as.formula(paste0("~`", facet_col, "`"))) else NULL)
+    }
+    #weekly strata plot with night events: use the saved plot, or build it for older plots files
+    weekly_strata_night <- function(){
+      p <- saved_plots()$weekly_plot_strata_night
+      if(!is.null(p)) return(p)
+      base <- check_plot_existence(saved_plots()$weekly_plot_strata)
+      top <- max(base$data$MeanDailyEvents + base$data$seDailyEvents, na.rm = TRUE) + 5
+      base +
+        geom_line(aes(x = WeekDate, y = meanEventsNight), color = "red", linetype = "dotted") +
+        geom_point(aes(x = WeekDate, y = meanEventsNight), color = "red") +
+        scale_y_continuous(
+          breaks = seq(0, top, by = 10),
+          sec.axis = sec_axis(
+            ~.,
+            name = "Mean Night Events per Week (±SE)",
+            breaks = seq(0, top, by = 10)
+          )) +
+        theme(panel.grid.major = element_line(colour = "gray90"),
+              panel.grid.minor = element_blank(),
+              axis.title.y.right = element_text(color = "red"),
+              axis.text.y.right = element_text(color = "red"))
+    }
     display_this_plot <- reactive({
       #choose plot to display based on user's drop-down selections
-      if(input$plot_input == "Total Rumbles"){
+      overlay <- !is.null(input$overlay_input) && input$overlay_input == "Overlay"
+      if(input$plot_input == "Total Events"){
         check_plot_existence(saved_plots()$total_plot)
-      } else if(input$plot_input == "Night vs Day Rumbles"){
+      } else if(input$plot_input == "Night vs Day Events"){
         check_plot_existence(saved_plots()$night_day_plot)
-      } else if(input$plot_input == "Rumbles per Hour"){
-        if(input$facet_wrap_input == "Default"){
+      } else if(input$plot_input == "Events per Hour"){
+        req(input$facet_wrap_input)
+        if(input$facet_wrap_input == "All Sites"){
           check_plot_existence(saved_plots()$hourly_plot)
         } else if(input$facet_wrap_input == "Site"){
-          check_plot_existence(saved_plots()$hourly_plot)
-          saved_plots()$hourly_plot + facet_wrap(~Site)
+          hourly_by("hourly_plot_site", "Site")
         } else if(input$facet_wrap_input == "Strata"){
-          check_plot_existence(saved_plots()$hourly_plot)
-          temp <- saved_plots()$hourly_plot@data$Strata
-          if(!is.null(temp)){
-            saved_plots()$hourly_plot + facet_wrap(~Strata)
-          } else{
-            NULL
-          }
+          hourly_by("hourly_plot_strata", "Strata")
         } else if(input$facet_wrap_input == "Vegetation Class"){
-          check_plot_existence(saved_plots()$hourly_plot)
-          temp <- saved_plots()$hourly_plot@data$`Vegetation Class`
-          if(!is.null(temp)){
-            saved_plots()$hourly_plot + facet_wrap(~`Vegetation Class`)
-          } else{
-            NULL
-          }
+          hourly_by("hourly_plot_veg", "Vegetation Class")
         }
-      } else if(input$plot_input == "Rumbles per Day"){
-        if(input$facet_wrap_input == "Default"){
-          check_plot_existence(saved_plots()$daily_plot_site)
+      } else if(input$plot_input == "Events per Day"){
+        req(input$facet_wrap_input)
+        if(input$facet_wrap_input == "All Sites"){
+          check_plot_existence(saved_plots()$daily_plot_all)
         } else if(input$facet_wrap_input == "Site"){
           check_plot_existence(saved_plots()$daily_plot_site)
         } else if(input$facet_wrap_input == "Strata"){
@@ -2026,48 +2049,39 @@ elpRApp <- function(){
         } else if(input$facet_wrap_input == "Vegetation Class"){
           check_plot_existence(saved_plots()$daily_plot_veg)
         }
-      } else if(input$plot_input == "Rumbles per Week"){
-        if(input$facet_wrap_input == "Default"){
-          check_plot_existence(saved_plots()$weekly_plot_site)
+      } else if(input$plot_input == "Events per Week"){
+        req(input$facet_wrap_input)
+        if(input$facet_wrap_input == "All Sites"){
+          check_plot_existence(saved_plots()$weekly_plot_all)
         } else if(input$facet_wrap_input == "Site"){
           check_plot_existence(saved_plots()$weekly_plot_site)
         } else if(input$facet_wrap_input == "Strata"){
-          if(input$night_annot_input == "Default"){
+          if(!is.null(input$night_annot_input) && input$night_annot_input == "Night Events"){
+            weekly_strata_night()
+          } else {
             check_plot_existence(saved_plots()$weekly_plot_strata)
-          } else if(input$night_annot_input == "Night Rumbles"){
-            check_plot_existence(saved_plots()$weekly_plot_strata)
-
-            saved_plots()$weekly_plot_strata +
-              geom_line(aes(x = WeekDate, y = meanRumblesNight), color = "red", linetype = "dotted") +
-              geom_point(aes(x = WeekDate, y = meanRumblesNight), color = "red") +
-              scale_y_continuous(
-                breaks = seq(0, max(saved_plots()$weekly_plot_strata$data$MeanDailyRumbles + saved_plots()$weekly_plot_strata$data$seDailyRumbles, na.rm = TRUE)+5,  by = 10),
-                sec.axis = sec_axis(
-                  ~.,
-                  name = "Mean Night Rumbles per Week (±SE)",
-                  breaks = seq(0, max(saved_plots()$weekly_plot_strata$data$MeanDailyRumbles + saved_plots()$weekly_plot_strata$data$seDailyRumbles, na.rm = TRUE)+5,  by = 10)
-                )) +
-              theme(panel.grid.major = element_line(colour = "gray90"),
-                    panel.grid.minor = element_blank(),
-                    axis.title.y.right = element_text(color = "red"),
-                    axis.text.y.right = element_text(color = "red"))
           }
         } else if(input$facet_wrap_input == "Vegetation Class"){
           check_plot_existence(saved_plots()$weekly_plot_veg)
         }
-      } else if(input$plot_input == "Rumbles per Month"){
-        if(input$facet_wrap_input == "Default"){
+      } else if(input$plot_input == "Events per Month"){
+        req(input$facet_wrap_input)
+        if(input$facet_wrap_input == "All Sites"){
           check_plot_existence(saved_plots()$monthly_plot)
         } else if(input$facet_wrap_input == "Site"){
           check_plot_existence(saved_plots()$monthly_plot_site)
         } else if(input$facet_wrap_input == "Strata"){
-          if(input$overlay_input == "Default"){
-            check_plot_existence(saved_plots()$monthly_plot_strata)
-          } else if(input$overlay_input == "Overlay"){
+          if(overlay){
             check_plot_existence(saved_plots()$monthly_plot_strata_overlay)
+          } else {
+            check_plot_existence(saved_plots()$monthly_plot_strata)
           }
         } else if(input$facet_wrap_input == "Vegetation Class"){
-          NULL
+          if(overlay){
+            check_plot_existence(saved_plots()$monthly_plot_veg_overlay)
+          } else {
+            check_plot_existence(saved_plots()$monthly_plot_veg)
+          }
         }
       }
     })
@@ -2132,7 +2146,7 @@ elpRApp <- function(){
     card_1_6_2_sites_eng <- "Sites .txt file: "
     card_1_6_2_run_eng <- "Load Tables"
     card_2_6_2_map_eng <- HTML("<p><b>Map Options</b></p>")
-    card_2_6_2_map_input_eng <- "Map average daily rumbles by: "
+    card_2_6_2_map_input_eng <- "Map average daily events by: "
     card_2_6_2_year_eng <- "View year: "
     card_2_6_2_month_eng <- "View month: "
 
@@ -2141,7 +2155,7 @@ elpRApp <- function(){
     card_1_6_2_sites_french <- "Fichier .txt des sites: "
     card_1_6_2_run_french <- "Charger les Tableaux"
     card_2_6_2_map_french <- HTML("<p><b>Options de Carte</b></p>")
-    card_2_6_2_map_input_french <- "Carte moyenne quotidienne rumbles par"
+    card_2_6_2_map_input_french <- "Carte de la moyenne quotidienne des événements par: "
     card_2_6_2_year_french <- "Voir l'année: "
     card_2_6_2_month_french <- "Afficher le mois: "
 
@@ -2680,8 +2694,8 @@ elpRApp <- function(){
   <ul>
     <li>Maps using data generated by the Data Summaries function. Specifically uses:
     <ul>
-      <li>*Rumbles_Site_Weekly_Summaries.txt</li>
-      <li>*Rumbles_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Site.txt</li>
+      <li>*Events_Site_Weekly_Summaries.txt</li>
+      <li>*Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Site.txt</li>
     </ul></li>
   </ul>
   <h3>Author(s)</h3>
@@ -2699,8 +2713,8 @@ elpRApp <- function(){
   <ul>
     <li>Cartes utilisant les données générées par la fonction Data Summaries. Utilise plus précisément:
     <ul>
-      <li>*Rumbles_Site_Weekly_Summaries.txt</li>
-      <li>*Rumbles_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Site.txt</li>
+      <li>*Events_Site_Weekly_Summaries.txt</li>
+      <li>*Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Site.txt</li>
     </ul></li>
   </ul>
   <h3>Auteurs</h3>

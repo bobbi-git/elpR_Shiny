@@ -17,7 +17,8 @@ data_summaries_function(
   use_only_sites_provided,
   site_lat_long,
   rand_dates_needed,
-  events_bad_sound_remove
+  events_bad_sound_remove,
+  output = file.path(parent_dir, "data_summaries")
 )
 }
 \arguments{
@@ -46,6 +47,8 @@ data_summaries_function(
 \item{rand_dates_needed}{If you want 3 random days per week (y/n) *dates are pre-selected in the /rand-days/Rand_dates.csv file}
 
 \item{events_bad_sound_remove}{If you want to exclude sounds with less than 23 hrs of sound (y/n)}
+
+\item{output}{Folder where the data summaries are saved. Tables go to its summary_tables sub-folder and plots to its summary_plots sub-folder; both are created if missing. Defaults to the data_summaries folder inside \code{parent_dir}}
 }
 \value{
 This function outputs:
@@ -127,6 +130,13 @@ This function outputs:
 \item proportionNightEvents: Proportion of nighttime Events to all Events for the month
 \item Year-Month: WeekDate
 }
+\item Summary table files (in the summary_tables folder) for each time period and spatial level. Strata and vegetation class files are written only if those columns are in the sites file:
+\itemize{
+\item Hourly: *_Events_ZeroDays_ExcludeBadSounds_Rand_hourly.txt (every site-hour); mean Events per clock hour in *_Events_Hourly_Profile_AllSites.txt, *_Site.txt, *_Strata.txt and *_VegClass.txt (columns Hour, n_site_days, TotalEvents, MeanEvents, sdEvents, SE)
+\item Daily: *_Events_perDay_AllSites.txt (adds n_sites and MeanEventsPerSite), *_Events_perDay.txt (site), *_Events_perDay_perStrata_byDate.txt, *_Events_perDay_perVegClass.txt, and the overall per-stratum summary *_Events_perDay_perStrata.txt
+\item Weekly: *_Events_AllSites_Weekly_Summaries.txt, *_Events_Site_Weekly_Summaries.txt, *_Events_Strata_Weekly_Summaries.txt, *_Mean_Daily_Events_VegClass_Weekly_Summaries.txt
+\item Monthly: *_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean.txt (all sites), *_MonthlyMean_Site.txt, *_PNNN_Events_ZeroDays_soundExcluded_3randDaysOnly_MonthlyMean_Stratum.txt, *_MonthlyMean_VegClass.txt
+}
 }
 \item Summary plots
 \itemize{
@@ -145,6 +155,14 @@ This function outputs:
 \item monthly_plot_site: Line plots of mean number of daily Events per month by site
 \item monthly_plot_strata: Line plots of mean number of daily Events per month by strata (if strata is provided in sites file)
 \item monthly_plot_strata_overlay: Line plots from monthly_plot_strata on the same graph
+\item hourly_plot_site: Bar plots of mean Events per hour by site
+\item hourly_plot_strata: Bar plots of mean Events per hour by strata (if strata is provided in sites file)
+\item hourly_plot_veg: Bar plots of mean Events per hour by vegetation class (if vegetation class is provided in sites file)
+\item daily_plot_all: Line plot of total Events per date for all sites combined
+\item weekly_plot_all: Line plot of mean number of daily Events per week for all sites combined
+\item weekly_plot_strata_night: weekly_plot_strata with mean nighttime Events per week added (if strata is provided in sites file)
+\item monthly_plot_veg: Line plots of mean number of daily Events per month by vegetation class (if vegetation class is provided in sites file)
+\item monthly_plot_veg_overlay: Line plots from monthly_plot_veg on the same graph
 }
 }
 }
@@ -156,7 +174,7 @@ This function will:
 \itemize{
 \item Install and load necessary packages
 \item Read in data provided by the user (sound check files, random dates, selection tables, zero-day tables, sites file)
-\item Generate summary tables and plots that are saved to /data_summaries/summary_tables and /data_summaries/summary_plots, respectively
+\item Generate summary tables and plots that are saved to the summary_tables and summary_plots sub-folders of the \code{output} folder (by default \code{parent_dir}/data_summaries)
 }
 }
 \author{
