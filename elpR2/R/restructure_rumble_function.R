@@ -107,7 +107,7 @@ restructure_rumble_function <- function(
     Detector,
     Detector_ScoreThreshold,
     Filter_ScoreThreshold
-  ){
+){
 
   print("Running restructure_rumble_function...")
   og_dir <- getwd() #to reset wd at the end of the function
@@ -122,7 +122,7 @@ restructure_rumble_function <- function(
     }
   }
 
- #### PRE-CREATE SOME FILEDS FOR SCRIPT ####
+  #### PRE-CREATE SOME FILEDS FOR SCRIPT ####
   # default names
   raw_table_name <-paste(deployment_name,"_",deployment_num,"_",Detector,"_p",sub("\\d.","",Detector_ScoreThreshold),"_",sample_rate,"_brut",sep="") #default raw output table name
   filtered_table_name <-  paste(deployment_name,"_",deployment_num,"_",Detector,"_p",sub("\\d.","",Filter_ScoreThreshold),"_",sample_rate,"_brut",sep="") # default filtered table name
@@ -137,8 +137,8 @@ restructure_rumble_function <- function(
   # create empty sub-folders to receive the selection tables in the processed folder
   HH_folders <- basename(list.dirs(raw_selection_tables,recursive=F))
   for(z in 1:length(HH_folders)){
-   if (!dir.exists(paste(processed_HH,HH_folders[z],sep=""))) dir.create(paste(processed_HH,HH_folders[z],sep=""))
-    }
+    if (!dir.exists(paste(processed_HH,HH_folders[z],sep=""))) dir.create(paste(processed_HH,HH_folders[z],sep=""))
+  }
   # HH_folders <- read.table(paste("~/R/Bobbi_Scripts/Packages/elpR/Files/sites/",sites, sep=""),header=FALSE,row.names=NULL)
   # for(z in 1:nrow(HH_folders)){
   #  if (!dir.exists(paste(processed_HH,HH_folders[z,],sep=""))) dir.create(paste(processed_HH,HH_folders[z,],sep=""))
@@ -148,16 +148,67 @@ restructure_rumble_function <- function(
 
 
   #### ELP RANDOM DAYS PER WEEK ####
-  elp_rand<-read.table(paste(parent_dir,"/rand-days/Rand_dates.csv",sep=""),header=TRUE,sep="\t",row.names=NULL) #read in rand file that contains 3 random days per week of the survey
-  elp_rand$Date<-format(as.Date(elp_rand$Date,"%d-%b-%y"),"%m/%d/%Y") #tell R what the date structure is and read it as date and format the date to match Raven selection tables
+  elp_rand <- read_random_dates(
+    paste(parent_dir, "/rand-days/Rand_dates.csv", sep = "")
+  )
+  elp_rand$Date <- format(elp_rand$Date, "%m/%d/%Y")
   elp_rand$"Rand"<-"rand" #create a column that is populated with "rand" to merge with the selection tables
   names(elp_rand)[names(elp_rand)=='Date']<-'Begin Date' #change the name of the Days column to "File Date" to match with the File Date column in the selection table
 
 
   #### Cross-reference sound files with known errors (see Sound_Quality_Check r script) ####
   # if (soundcheck_file == "y"){} # impliment option for sound check file
-  sound_check <- openxlsx::read.xlsx(paste(parent_dir,"/sound_check/Sound_Check_Reports_",standard_name_disk,".xlsx",sep=""),
-                           sheet="Sounds",colNames=TRUE,check.names=FALSE,sep.names = " ") # read in the sound_check file that was created in the first step
+  sound_check_path <- paste(
+    parent_dir,
+    "/sound_check/Sound_Check_Reports_",
+    standard_name_disk,
+    ".xlsx",
+    sep = ""
+  )
+  if (!file.exists(sound_check_path)) {
+    stop(
+      "Rumble restructure could not find the sound-check workbook: ",
+      sound_check_path
+    )
+  }
+
+  sheet_names <- tryCatch(
+    openxlsx::getSheetNames(sound_check_path),
+    error = function(e) {
+      stop(
+        "Rumble restructure could not open the sound-check workbook '",
+        sound_check_path,
+        "': ",
+        conditionMessage(e)
+      )
+    }
+  )
+  if (!"Sounds" %in% sheet_names) {
+    stop(
+      "Rumble restructure could not find sheet 'Sounds' in sound-check workbook '",
+      sound_check_path,
+      "'; available sheets: ",
+      paste(sheet_names, collapse = ", ")
+    )
+  }
+
+  sound_check <- tryCatch(
+    openxlsx::read.xlsx(
+      sound_check_path,
+      sheet = "Sounds",
+      colNames = TRUE,
+      check.names = FALSE,
+      sep.names = " "
+    ),
+    error = function(e) {
+      stop(
+        "Rumble restructure could not read sheet 'Sounds' from '",
+        sound_check_path,
+        "': ",
+        conditionMessage(e)
+      )
+    }
+  )
   sound_check$'Sound Problems'<-paste(sound_check$`File Duration Check`, sound_check$'File Length Check',sound_check$`Sound Gap Check`,sound_check$"SampleRate",
                                       sound_check$"Deployment Notes",sound_check$"Sound Problems", sound_check$`Exclude (y/e)`,sep = "; ") # concatenate the sound problems into one column
   names(sound_check)[names(sound_check) == 'Current File Name'] <- 'Begin File'
@@ -238,119 +289,119 @@ restructure_rumble_function <- function(
                 append=FALSE) #save a .csv listing the files with no detections
   }
 
-######### FORMAT Detector SELECTION TABLES ####
+  ######### FORMAT Detector SELECTION TABLES ####
   for (i in 1:length(file_size)){
-      elp_data<-read.table(file_size[i],
-                           header=TRUE,
-                           sep="\t",
-                           check.names=FALSE,
-                           quote="\"") #read each table from the 200+ byte list separately
-      elp_new<-as.data.frame.matrix(elp_data) #save each individual selection table as a data frame
-      elp_new$`Begin File` <- basename(elp_new$`Begin Path`) # str_match(elp_new$`Begin Path`,"nn\\d{2}(.*?).wav")[,1]
-      elp_new$`File Start DateTime` <- str_extract(elp_new$`Begin File`,"\\d{8}.\\d{6}") #  file start date and time from file name (_YYYYMMDD_HHMMSS)
-      elp_new$`File Start DateTime` <- as.POSIXct(elp_new$`File Start DateTime`,
-                                                  format='%Y%m%d_%H%M%S',
-                                                  origin = "1970-01-01",
-                                                  tz="Africa/Brazzaville") #tz = "UTC"
-      elp_new$`File Start Date`<-format(as.Date(str_extract(elp_new$'Begin File' ,"\\d{8}.\\d{6}"),
-                                                "%Y%m%d"),
-                                        "%m/%d/%Y") # use this for date if you want the file date rather than Raven Begin Date
-      elp_new$`Selection Begin DateTime` <- elp_new$`File Start DateTime`+ elp_new$`File Offset (s)` # add File Offset (s)  to calculate selection date-time
-      elp_new$`Begin Date`<- format(as.Date(elp_new$'Selection Begin DateTime',
-                                            "%Y%m%d",
-                                            tz="Africa/Brazzaville"),
-                                    "%m/%d/%Y") # different from File Name Date in that it is the date of the event
-      elp_new$`Begin Clock Time` <-format(elp_new$`Selection Begin DateTime`,"%H:%M:%S") # Time of event
-      elp_new$`Begin Hour` <- format(as.POSIXct( elp_new$`Begin Clock Time` ,format="%H:%M:%S"),"%H")# hour(elp_new$`Begin Clock Time`)
-      elp_new$"Count"<-NA #add "Count" (formerly "Tag 1") column
-      elp_new$"Measurable"<-NA #add "measurable" (formerly "Tag 2") column
-      elp_new$"Harmonics"<-NA #add "Harmonics column
-      elp_new$"Ambiguous"<-NA #add "ambiguous" (formerly "Tag 3") column
-      elp_new$Notes<-NA #add "Notes" column
-      elp_new$Analyst<-NA #add "Analyst" column
-      elp_new$"Deployment Number"<-deployment_num # add a deployment number column (change for each deployment)
-      elp_new$Disk <- disk_ID
-      if (Detector == "SDv1"){
-        elp_new$Score <- NA
-      } # if Stanford detector was used, add a Score column
-      elp_new <- elp_new %>%
-        dplyr::rename(Score = !!sym(score_column_name))
-      elp_new$Score<-as.numeric(round(elp_new$Score,digits = 3)) #round the score to 3 decimal places
-      elp_new$Site <- substr(str_match(elp_new$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}.")[,1],1,
-                              nchar(str_match(elp_new$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}.")[,1])-1)
-      elp_rand_data<-merge(elp_new,elp_rand,by="Begin Date",all.x=TRUE) #merge the random days (see elp_rand section above) with selection tables to mark which days were randomly reviewed
-      elp_order <- elp_rand_data[c("Selection",
-                                   "View",
-                                   "Channel",
-                                   "Begin Time (s)",
-                                   "End Time (s)",
-                                   "Low Freq (Hz)",
-                                    "High Freq (Hz)",
-                                    "Begin Path",
-                                    "File Offset (s)",
-                                   "Begin File",
-                                   "Site",
-                                   "Begin Hour",
-                                   "Begin Clock Time",
-                                   "File Start Date",
-                                   "Begin Date",
-                                   "Score",
-                                   "Count",
-                                   "Measurable",
-                                   "Harmonics",
-                                   "Ambiguous",
-                                   "Notes",
-                                   "Analyst",
-                                   "Rand",
-                                   "Deployment Number",
-                                   "Disk")] #reorder columns
-      elp_order$"Begin Path"<-gsub("\\\\\\\\159nas\\\\L\\\\ELP\\\\","L:ELP\\\\",elp_order$"Begin Path") # add begin path
-      elp_sort<-elp_order[order(elp_order$"File Offset (s)"),]# sort dataframe by file offset # sort by file and file offset
-      elp_sort$'Call Criteria'<-"20210212" # Update this with the latest version of the Call Criteria
-      elp_rand_sound<-merge(elp_sort,
-                            sound_problem,
-                            by="Begin File",
-                            all.x=T)# cross-reference with sound problems if the table is empty and create dummy values
-      elp_rand_sound$`Exclude (y/e)`[is.na(elp_rand_sound$`Exclude (y/e)`)|elp_rand_sound$`Exclude (y/e)`==""] <-"Good" # if the sounds were not excluded, mark as "good"
-      elp_rand_sound_exclude <- elp_rand_sound[(elp_rand_sound$`Exclude (y/e)` == "Good"),] # filter selection table only by good sounds and exclude bad sounds
-      # if(nrow(elp_rand_sound_exclude) >0){ # if table doesn't have good sounds then remove it, if it does, then save the table
-      #     write.table(elp_rand_sound_exclude,
-      #                     paste(processed_HH,file_size[i], sep=""),
-      #                     sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE), #save each table with same name into same directory
-      #   } else {file.move(file_size[i],"~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/excluded")
-      #   }
-      if (nrow(elp_rand_sound_exclude) > 0) {
-        if (Detector == "FPv1"){
-          elp_rand_sound_exclude$`Low Freq (Hz)` <- 10
-          # remove overlapping detections
-        }# if FruitPunch FPv1 detector was used, remove overlapping detections and decrease the min frequency
-        write.table(elp_rand_sound_exclude,
-                    paste(processed_HH,file.path(basename(dirname(file_size[i])), basename(file_size[i])) , sep=""),
-                    sep="\t",
-                    na="",
-                    col.names=TRUE,
-                    row.names=FALSE,
-                    quote=FALSE,
-                    append=FALSE) # If table has detections in it, save the table
-      }
+    elp_data<-read.table(file_size[i],
+                         header=TRUE,
+                         sep="\t",
+                         check.names=FALSE,
+                         quote="\"") #read each table from the 200+ byte list separately
+    elp_new<-as.data.frame.matrix(elp_data) #save each individual selection table as a data frame
+    elp_new$`Begin File` <- basename(elp_new$`Begin Path`) # str_match(elp_new$`Begin Path`,"nn\\d{2}(.*?).wav")[,1]
+    elp_new$`File Start DateTime` <- str_extract(elp_new$`Begin File`,"\\d{8}.\\d{6}") #  file start date and time from file name (_YYYYMMDD_HHMMSS)
+    elp_new$`File Start DateTime` <- as.POSIXct(elp_new$`File Start DateTime`,
+                                                format='%Y%m%d_%H%M%S',
+                                                origin = "1970-01-01",
+                                                tz="Africa/Brazzaville") #tz = "UTC"
+    elp_new$`File Start Date`<-format(as.Date(str_extract(elp_new$'Begin File' ,"\\d{8}.\\d{6}"),
+                                              "%Y%m%d"),
+                                      "%m/%d/%Y") # use this for date if you want the file date rather than Raven Begin Date
+    elp_new$`Selection Begin DateTime` <- elp_new$`File Start DateTime`+ elp_new$`File Offset (s)` # add File Offset (s)  to calculate selection date-time
+    elp_new$`Begin Date`<- format(as.Date(elp_new$'Selection Begin DateTime',
+                                          "%Y%m%d",
+                                          tz="Africa/Brazzaville"),
+                                  "%m/%d/%Y") # different from File Name Date in that it is the date of the event
+    elp_new$`Begin Clock Time` <-format(elp_new$`Selection Begin DateTime`,"%H:%M:%S") # Time of event
+    elp_new$`Begin Hour` <- format(as.POSIXct( elp_new$`Begin Clock Time` ,format="%H:%M:%S"),"%H")# hour(elp_new$`Begin Clock Time`)
+    elp_new$"Count"<-NA #add "Count" (formerly "Tag 1") column
+    elp_new$"Measurable"<-NA #add "measurable" (formerly "Tag 2") column
+    elp_new$"Harmonics"<-NA #add "Harmonics column
+    elp_new$"Ambiguous"<-NA #add "ambiguous" (formerly "Tag 3") column
+    elp_new$Notes<-NA #add "Notes" column
+    elp_new$Analyst<-NA #add "Analyst" column
+    elp_new$"Deployment Number"<-deployment_num # add a deployment number column (change for each deployment)
+    elp_new$Disk <- disk_ID
+    if (Detector == "SDv1"){
+      elp_new$Score <- NA
+    } # if Stanford detector was used, add a Score column
+    elp_new <- elp_new %>%
+      dplyr::rename(Score = !!sym(score_column_name))
+    elp_new$Score<-as.numeric(round(elp_new$Score,digits = 3)) #round the score to 3 decimal places
+    elp_new$Site <- substr(str_match(elp_new$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}.")[,1],1,
+                           nchar(str_match(elp_new$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}.")[,1])-1)
+    elp_rand_data<-merge(elp_new,elp_rand,by="Begin Date",all.x=TRUE) #merge the random days (see elp_rand section above) with selection tables to mark which days were randomly reviewed
+    elp_order <- elp_rand_data[c("Selection",
+                                 "View",
+                                 "Channel",
+                                 "Begin Time (s)",
+                                 "End Time (s)",
+                                 "Low Freq (Hz)",
+                                 "High Freq (Hz)",
+                                 "Begin Path",
+                                 "File Offset (s)",
+                                 "Begin File",
+                                 "Site",
+                                 "Begin Hour",
+                                 "Begin Clock Time",
+                                 "File Start Date",
+                                 "Begin Date",
+                                 "Score",
+                                 "Count",
+                                 "Measurable",
+                                 "Harmonics",
+                                 "Ambiguous",
+                                 "Notes",
+                                 "Analyst",
+                                 "Rand",
+                                 "Deployment Number",
+                                 "Disk")] #reorder columns
+    elp_order$"Begin Path"<-gsub("\\\\\\\\159nas\\\\L\\\\ELP\\\\","L:ELP\\\\",elp_order$"Begin Path") # add begin path
+    elp_sort<-elp_order[order(elp_order$"File Offset (s)"),]# sort dataframe by file offset # sort by file and file offset
+    elp_sort$'Call Criteria'<-"20210212" # Update this with the latest version of the Call Criteria
+    elp_rand_sound<-merge(elp_sort,
+                          sound_problem,
+                          by="Begin File",
+                          all.x=T)# cross-reference with sound problems if the table is empty and create dummy values
+    elp_rand_sound$`Exclude (y/e)`[is.na(elp_rand_sound$`Exclude (y/e)`)|elp_rand_sound$`Exclude (y/e)`==""] <-"Good" # if the sounds were not excluded, mark as "good"
+    elp_rand_sound_exclude <- elp_rand_sound[(elp_rand_sound$`Exclude (y/e)` == "Good"),] # filter selection table only by good sounds and exclude bad sounds
+    # if(nrow(elp_rand_sound_exclude) >0){ # if table doesn't have good sounds then remove it, if it does, then save the table
+    #     write.table(elp_rand_sound_exclude,
+    #                     paste(processed_HH,file_size[i], sep=""),
+    #                     sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE), #save each table with same name into same directory
+    #   } else {file.move(file_size[i],"~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/excluded")
+    #   }
+    if (nrow(elp_rand_sound_exclude) > 0) {
+      if (Detector == "FPv1"){
+        elp_rand_sound_exclude$`Low Freq (Hz)` <- 10
+        # remove overlapping detections
+      }# if FruitPunch FPv1 detector was used, remove overlapping detections and decrease the min frequency
+      write.table(elp_rand_sound_exclude,
+                  paste(processed_HH,file.path(basename(dirname(file_size[i])), basename(file_size[i])) , sep=""),
+                  sep="\t",
+                  na="",
+                  col.names=TRUE,
+                  row.names=FALSE,
+                  quote=FALSE,
+                  append=FALSE) # If table has detections in it, save the table
+    }
   }
 
 
-#### 2) MERGE ALL SELECTION TABLES BY SITE #### (for site-foldered structure)
+  #### 2) MERGE ALL SELECTION TABLES BY SITE #### (for site-foldered structure)
   # Note: The section below also works, so this chunk may be able to be deleted
-# folder<-list.dirs(processed_HH,recursive=F,full.names=TRUE)
-#   #merge
-#   for (j in 1:length(folder)){
-#     setwd(folder[j]) #so the script jumps into each subfolder
-#     list_txt = list.files(path=folder[j], full.names = TRUE,pattern="*.txt") #make a list of all the files within the subfolder j
-#     all_txt_df <- lapply(list_txt, function(x) {read.table(file = x, header = T, sep ="\t", check.names=FALSE)})  # Read the files in, assuming tab separator
-#     merge_df <- do.call("rbind", lapply(all_txt_df, as.data.frame)) # Combine them (the events cross over between sites and cuts off the last site - use the rbind.fill function)
-#     merge_df<-if(!is.null(merge_df)){merge_df[order(merge_df$"Begin File",merge_df$"File Offset (s)"),]}
-#     merge_df$"Selection"<- if(nrow(merge_df)>0){seq.int(nrow(merge_df))} #renumber the selections for Raven
-#     write.table(merge_df,file=paste(folder[j],"/",standard_name_disk,"_HHv6p2_p",sub("\\d.","",Detector_ScoreThreshold),"_8k_rand_raw.txt",sep=""),sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE) #save tables
-#     #write.table(merge_df,file=paste(folder[j],standard_name_disk,"_HHv6p2_p",sub("\\d.","",Detector_ScoreThreshold),"_8k_rand_raw.txt",sep=""),sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE) #save tables
-#     }
-# if: "Error in order(merge_df$"Begin File", merge_df$"File Offset (s)") : argument 1 is not a vector" check file sizes in folder (they are all likely 1 kb and the folder should be deleted, then rerun this section)
+  # folder<-list.dirs(processed_HH,recursive=F,full.names=TRUE)
+  #   #merge
+  #   for (j in 1:length(folder)){
+  #     setwd(folder[j]) #so the script jumps into each subfolder
+  #     list_txt = list.files(path=folder[j], full.names = TRUE,pattern="*.txt") #make a list of all the files within the subfolder j
+  #     all_txt_df <- lapply(list_txt, function(x) {read.table(file = x, header = T, sep ="\t", check.names=FALSE)})  # Read the files in, assuming tab separator
+  #     merge_df <- do.call("rbind", lapply(all_txt_df, as.data.frame)) # Combine them (the events cross over between sites and cuts off the last site - use the rbind.fill function)
+  #     merge_df<-if(!is.null(merge_df)){merge_df[order(merge_df$"Begin File",merge_df$"File Offset (s)"),]}
+  #     merge_df$"Selection"<- if(nrow(merge_df)>0){seq.int(nrow(merge_df))} #renumber the selections for Raven
+  #     write.table(merge_df,file=paste(folder[j],"/",standard_name_disk,"_HHv6p2_p",sub("\\d.","",Detector_ScoreThreshold),"_8k_rand_raw.txt",sep=""),sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE) #save tables
+  #     #write.table(merge_df,file=paste(folder[j],standard_name_disk,"_HHv6p2_p",sub("\\d.","",Detector_ScoreThreshold),"_8k_rand_raw.txt",sep=""),sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE) #save tables
+  #     }
+  # if: "Error in order(merge_df$"Begin File", merge_df$"File Offset (s)") : argument 1 is not a vector" check file sizes in folder (they are all likely 1 kb and the folder should be deleted, then rerun this section)
 
 
   #### MERGE ALL SELECTION TABLES (this section should work for files that are and are not already in site-wise folders)####
@@ -372,117 +423,117 @@ restructure_rumble_function <- function(
   }
   # sum(sapply(siteWise_list, nrow))
 
-#### Filter HH MERGED SELECTION TABLES BY SCORE (>0.4 for Noubale-Ndoki, >0.6 for bais) ####
-setwd(processed_HH)
-files <- list.files(path=processed_HH,pattern=paste(standard_name_disk,sep=""),all.files=TRUE, recursive=TRUE,full.names=FALSE) #use this so the for loop can jump into each file
-file_size <- files[sapply(files, file.size) > 200]
+  #### Filter HH MERGED SELECTION TABLES BY SCORE (>0.4 for Noubale-Ndoki, >0.6 for bais) ####
+  setwd(processed_HH)
+  files <- list.files(path=processed_HH,pattern=paste(standard_name_disk,sep=""),all.files=TRUE, recursive=TRUE,full.names=FALSE) #use this so the for loop can jump into each file
+  file_size <- files[sapply(files, file.size) > 200]
 
-# create directories to receive the processed selection tables
-if(three_rand_days == "y"){
-  if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p", sub("\\d.","",Filter_ScoreThreshold),"_rand_raw/",sep=""))){
-         dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_rand_raw/",sep=""))}
-  if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw/",sep=""))){
-         dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw/",sep=""))}
-  if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))){
-         dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))}
-}
+  # create directories to receive the processed selection tables
+  if(three_rand_days == "y"){
+    if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p", sub("\\d.","",Filter_ScoreThreshold),"_rand_raw/",sep=""))){
+      dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_rand_raw/",sep=""))}
+    if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw/",sep=""))){
+      dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw/",sep=""))}
+    if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))){
+      dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))}
+  }
 
-if(three_rand_days == "n"){
-  if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p", sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))){
-    dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))}
-  if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))){
-    dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))}
-}
-
-
-# filter tables and move them to corresponding folders in the final folder
-# check if randon days needed
-if(three_rand_days == "y"){
-  for (q in 1:length(file_size)){
-    elp_merged <- read.table(file_size[q],header=TRUE,sep="\t",check.names=FALSE) #read in the merged selection table
-    elp_sound_table <- if(nrow(elp_merged)>0){
-              elp_sound <- elp_merged[c("Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
-                                     "Begin Path", "File Offset (s)", "Begin File", "Site", "Begin Hour", "Begin Clock Time", "File Start Date","Begin Date",
-                                     "Score", "Count", "Measurable", "Harmonics", "Ambiguous", "Notes", "Analyst","Rand", "Deployment Number",
-                                     "Sound Problems","Call Criteria","Disk")]
-              elp_th<-filter(elp_sound,elp_sound$"Score">=Filter_ScoreThreshold) #filter the merged table by score threshold
-              elp_th_rand<-filter(elp_th,elp_th$Rand == "rand") #make new dataframe for the random days for the filtered score
-              elp_th_nonrand<- filter(elp_th,elp_th$Rand == "") #make new dataframe for the non-random days
-              elp_th2_all<-filter(elp_sound,elp_sound$"Score"<Filter_ScoreThreshold) # filter the random and non random days for events between initial detection score and new filtered score threshold
-
-              # write the random table with selections that have score > the threshold
-               write.table(elp_th_rand,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
-                                                sub("\\d.","",Filter_ScoreThreshold),"_rand_raw/",# folder name
-                                                substr(file_size[q],1,nchar(file_size[q])-4),"_p", sub("\\d.","",Filter_ScoreThreshold),"_rand_raw.txt",sep=""), # file name
-                         sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) #save the random table for score > threshold)
+  if(three_rand_days == "n"){
+    if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p", sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))){
+      dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))}
+    if(!dir.exists(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))){
+      dir.create(paste(parent_dir,"/Selection_Tables/rumble/final/p",sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/",sep=""))}
+  }
 
 
-              # write the non random table with selections that have score > the threshold
-                write.table(elp_th_nonrand,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
-                                                sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw/", # folder name
-                                                substr(file_size[q],1,nchar(file_size[q])-4),"_p",sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw.txt",sep=""), # file name
-                      sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) #save the nonrandom dates table for score > threshold
+  # filter tables and move them to corresponding folders in the final folder
+  # check if randon days needed
+  if(three_rand_days == "y"){
+    for (q in 1:length(file_size)){
+      elp_merged <- read.table(file_size[q],header=TRUE,sep="\t",check.names=FALSE) #read in the merged selection table
+      elp_sound_table <- if(nrow(elp_merged)>0){
+        elp_sound <- elp_merged[c("Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
+                                  "Begin Path", "File Offset (s)", "Begin File", "Site", "Begin Hour", "Begin Clock Time", "File Start Date","Begin Date",
+                                  "Score", "Count", "Measurable", "Harmonics", "Ambiguous", "Notes", "Analyst","Rand", "Deployment Number",
+                                  "Sound Problems","Call Criteria","Disk")]
+        elp_th<-filter(elp_sound,elp_sound$"Score">=Filter_ScoreThreshold) #filter the merged table by score threshold
+        elp_th_rand<-filter(elp_th,elp_th$Rand == "rand") #make new dataframe for the random days for the filtered score
+        elp_th_nonrand<- filter(elp_th,elp_th$Rand == "") #make new dataframe for the non-random days
+        elp_th2_all<-filter(elp_sound,elp_sound$"Score"<Filter_ScoreThreshold) # filter the random and non random days for events between initial detection score and new filtered score threshold
 
-              # write a rand and non rand table with score below selection
-                write.table(elp_th2_all,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
-                                               sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/", # folder name
-                                               substr(file_size[q],1,nchar(file_size[q])-4),"_",sub("\\d.","p",Detector_ScoreThreshold),
-                                               "-p",sub("\\d.","",Filter_ScoreThreshold),"_raw.txt",sep=""), # file name
-                      sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) # save all other detections < threshold
+        # write the random table with selections that have score > the threshold
+        write.table(elp_th_rand,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
+                                           sub("\\d.","",Filter_ScoreThreshold),"_rand_raw/",# folder name
+                                           substr(file_size[q],1,nchar(file_size[q])-4),"_p", sub("\\d.","",Filter_ScoreThreshold),"_rand_raw.txt",sep=""), # file name
+                    sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) #save the random table for score > threshold)
+
+
+        # write the non random table with selections that have score > the threshold
+        write.table(elp_th_nonrand,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
+                                              sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw/", # folder name
+                                              substr(file_size[q],1,nchar(file_size[q])-4),"_p",sub("\\d.","",Filter_ScoreThreshold),"_nonrand_raw.txt",sep=""), # file name
+                    sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) #save the nonrandom dates table for score > threshold
+
+        # write a rand and non rand table with score below selection
+        write.table(elp_th2_all,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
+                                           sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/", # folder name
+                                           substr(file_size[q],1,nchar(file_size[q])-4),"_",sub("\\d.","p",Detector_ScoreThreshold),
+                                           "-p",sub("\\d.","",Filter_ScoreThreshold),"_raw.txt",sep=""), # file name
+                    sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) # save all other detections < threshold
       } #if this doesn't run initially because it can't find the file, check that the "Begin Path" in the selection tables match
+    }
   }
-}
 
-if(three_rand_days == "n"){
-  for (q in 1:length(file_size)){
-    elp_merged <- read.table(file_size[q],header=TRUE,sep="\t",check.names=FALSE) #read in the merged selection table
-    elp_sound_table <- if(nrow(elp_merged)>0){
-      elp_sound <- elp_merged[c("Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
-                                "Begin Path", "File Offset (s)", "Begin File", "Site", "Begin Hour", "Begin Clock Time", "File Start Date","Begin Date",
-                                "Score", "Count", "Measurable", "Harmonics", "Ambiguous", "Notes", "Analyst","Rand", "Deployment Number",
-                                "Sound Problems","Call Criteria","Disk")]
-      elp_th<-filter(elp_sound,elp_sound$"Score">=Filter_ScoreThreshold) #filter the merged table by score threshold
-      elp_th2_all<-filter(elp_sound,elp_sound$"Score"<Filter_ScoreThreshold) # filter events between initial detection score and new filtered score threshold
+  if(three_rand_days == "n"){
+    for (q in 1:length(file_size)){
+      elp_merged <- read.table(file_size[q],header=TRUE,sep="\t",check.names=FALSE) #read in the merged selection table
+      elp_sound_table <- if(nrow(elp_merged)>0){
+        elp_sound <- elp_merged[c("Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
+                                  "Begin Path", "File Offset (s)", "Begin File", "Site", "Begin Hour", "Begin Clock Time", "File Start Date","Begin Date",
+                                  "Score", "Count", "Measurable", "Harmonics", "Ambiguous", "Notes", "Analyst","Rand", "Deployment Number",
+                                  "Sound Problems","Call Criteria","Disk")]
+        elp_th<-filter(elp_sound,elp_sound$"Score">=Filter_ScoreThreshold) #filter the merged table by score threshold
+        elp_th2_all<-filter(elp_sound,elp_sound$"Score"<Filter_ScoreThreshold) # filter events between initial detection score and new filtered score threshold
 
-      # write the table with selections that have score > the threshold
-      write.table(elp_th,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
-                                            sub("\\d.","",Filter_ScoreThreshold),"_raw/", # folder name
-                                            substr(file_size[q],1,nchar(file_size[q])-4),"_p",sub("\\d.","",Filter_ScoreThreshold),"_raw.txt",sep=""), # file name
-                  sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) #save the table for score > threshold
+        # write the table with selections that have score > the threshold
+        write.table(elp_th,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
+                                      sub("\\d.","",Filter_ScoreThreshold),"_raw/", # folder name
+                                      substr(file_size[q],1,nchar(file_size[q])-4),"_p",sub("\\d.","",Filter_ScoreThreshold),"_raw.txt",sep=""), # file name
+                    sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) #save the table for score > threshold
 
-      # write table with score below threshold
-      write.table(elp_th2_all,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
-                                         sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/", # folder name
-                                         substr(file_size[q],1,nchar(file_size[q])-4),"_",sub("\\d.","p",Detector_ScoreThreshold),
-                                         "-p",sub("\\d.","",Filter_ScoreThreshold),"_raw.txt",sep=""), # file name
-                  sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) # save all other detections < threshold
-    } #if this doesn't run initially because it can't find the file, check that the "Begin Path" in the selection tables match
+        # write table with score below threshold
+        write.table(elp_th2_all,file=paste(parent_dir,"/Selection_Tables/rumble/final/p",
+                                           sub("\\d.","",Detector_ScoreThreshold),"-p",sub("\\d.","",Filter_ScoreThreshold),"_raw/", # folder name
+                                           substr(file_size[q],1,nchar(file_size[q])-4),"_",sub("\\d.","p",Detector_ScoreThreshold),
+                                           "-p",sub("\\d.","",Filter_ScoreThreshold),"_raw.txt",sep=""), # file name
+                    sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE) # save all other detections < threshold
+      } #if this doesn't run initially because it can't find the file, check that the "Begin Path" in the selection tables match
+    }
   }
-}
 
-#
-# move the remaining selection tables to the final p2_raw folder
-for (h in 1:length(files)){
- file.move(paste(parent_dir,"/Selection_Tables/rumble/processed/",files[h],sep=""),
-           paste(parent_dir,"/Selection_Tables/rumble/final/p2_raw/",sep=""),overwrite = TRUE)
-}
+  #
+  # move the remaining selection tables to the final p2_raw folder
+  for (h in 1:length(files)){
+    file.move(paste(parent_dir,"/Selection_Tables/rumble/processed/",files[h],sep=""),
+              paste(parent_dir,"/Selection_Tables/rumble/final/p2_raw/",sep=""),overwrite = TRUE)
+  }
 
-# ##### Merge ALL p4 rand selection tables and split into 2000 events (optional, not required if site-wise tables preferred) ####
-#   files3<-list.files(path_p4_rand, full.names = TRUE,pattern="*p4_rand_raw.txt",recursive=TRUE) #make a list of all the files within the subfolder j
-#   all_txt_files <- lapply(files3, function(x) {read.table(file = x, header = T, sep ="\t", check.names=FALSE)})  # Read the files in, assuming tab separator
-#   merge_files <- do.call("rbind", lapply(all_txt_files, as.data.frame)) # Combine them into a data frame
-#   sort_files<-merge_files[order(merge_files$"Begin File",merge_files$"File Offset (s)"),] # sort by Begin File and File Offset
-#   sort_files$"Selection"<- seq.int(nrow(sort_files)) #renumber the selections for Raven
-#   write.table(sort_files,file=paste("~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/final/p4_rand_counted/",deployment_name,"_dep",deployment_num,"_elp_merged_ALL.txt",sep=""),sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE) #save table of all events
-#
-# # # #split table in to 2000 events
-# setwd("~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/final/p4_rand_counted/")
-#   merged_p4_tables <- list.files("~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/final/p4_rand_counted/",pattern = "_elp_merged_ALL.txt")
-#    for (k in 1:length(merged_p4_tables)){
-#     split_file(merged_p4_tables[k],2000,prefix_out = paste(deployment_name,"_dep",deployment_num,"_HH6p2_p",sub("\\d.","",Filter_ScoreThreshold),"_rand_raw_XXX",sep=""),repeat_header = TRUE) #if this gives and error, check that the "_test.txt" file isn't " _test.txt" with a space. If so, delete the space
-#    }
+  # ##### Merge ALL p4 rand selection tables and split into 2000 events (optional, not required if site-wise tables preferred) ####
+  #   files3<-list.files(path_p4_rand, full.names = TRUE,pattern="*p4_rand_raw.txt",recursive=TRUE) #make a list of all the files within the subfolder j
+  #   all_txt_files <- lapply(files3, function(x) {read.table(file = x, header = T, sep ="\t", check.names=FALSE)})  # Read the files in, assuming tab separator
+  #   merge_files <- do.call("rbind", lapply(all_txt_files, as.data.frame)) # Combine them into a data frame
+  #   sort_files<-merge_files[order(merge_files$"Begin File",merge_files$"File Offset (s)"),] # sort by Begin File and File Offset
+  #   sort_files$"Selection"<- seq.int(nrow(sort_files)) #renumber the selections for Raven
+  #   write.table(sort_files,file=paste("~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/final/p4_rand_counted/",deployment_name,"_dep",deployment_num,"_elp_merged_ALL.txt",sep=""),sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE) #save table of all events
+  #
+  # # # #split table in to 2000 events
+  # setwd("~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/final/p4_rand_counted/")
+  #   merged_p4_tables <- list.files("~/R/Bobbi_Scripts/Packages/elpR/Files/Selection_Tables/rumble/final/p4_rand_counted/",pattern = "_elp_merged_ALL.txt")
+  #    for (k in 1:length(merged_p4_tables)){
+  #     split_file(merged_p4_tables[k],2000,prefix_out = paste(deployment_name,"_dep",deployment_num,"_HH6p2_p",sub("\\d.","",Filter_ScoreThreshold),"_rand_raw_XXX",sep=""),repeat_header = TRUE) #if this gives and error, check that the "_test.txt" file isn't " _test.txt" with a space. If so, delete the space
+  #    }
 
-#### Summarize sampling effort and # detections per site day ####
+  #### Summarize sampling effort and # detections per site day ####
   # prepare sound check sound list of good sounds
   ele_sounds <- sound_check
   if (min_23hrs == "n"){
@@ -577,8 +628,8 @@ for (h in 1:length(files)){
   ele_sound_dets_sum <- ele_sound_dets_sum[order(ele_sound_dets_sum$"Begin File"),] # sort by begin file
   if(three_rand_days == "y"){
     ele_sound_dets_sum <- ele_sound_dets_sum[c("Date","Site","Rand","Begin File","File Duration (s)","Duration Minutes","Duration (Hrs)","Exclude (y/e)",
-                                             "Sum Rumbles > Detector Threshold" ,"Sum Rumbles > Filtered Detector Threshold","Sum Rumbles for Rand Days > Filtered Detector Threshold",
-                                             "Dets_per_Hr","Dets_per_Hr_ScoreThreshold","Dets_per_Hr_ScoreThreshold_rand")]
+                                               "Sum Rumbles > Detector Threshold" ,"Sum Rumbles > Filtered Detector Threshold","Sum Rumbles for Rand Days > Filtered Detector Threshold",
+                                               "Dets_per_Hr","Dets_per_Hr_ScoreThreshold","Dets_per_Hr_ScoreThreshold_rand")]
   }
   if(three_rand_days == "n"){
     ele_sound_dets_sum <- ele_sound_dets_sum[c("Date","Site","Begin File","File Duration (s)","Duration Minutes","Duration (Hrs)","Exclude (y/e)",
@@ -589,7 +640,7 @@ for (h in 1:length(files)){
               sep="\t",na="",col.names=TRUE,row.names=FALSE, quote=FALSE)
 
 
-# save summaries as a new tab in sound_check
+  # save summaries as a new tab in sound_check
   # reports summarize based on sound files in sound check. If detections occur on dates not in sound check,
   # these summaries won't reflect those detections, but the processed selection tables will still have the detections
   # unless the option for filtering detections by begin and end date is selected
@@ -662,7 +713,7 @@ for (h in 1:length(files)){
   writeData(wb, sheet = "Rumble Detector Summaries", x = rumble_sound_stats)
   saveWorkbook(wb,paste(parent_dir,"/sound_check/Sound_Check_Reports_",standard_name_disk,".xlsx",sep=""),returnValue=FALSE,overwrite=TRUE)
 
-# plot to detector summaries (total detections by sound file)
+  # plot to detector summaries (total detections by sound file)
   det_sum_DetectorThreshold <- aggregate(`Sum Rumbles > Detector Threshold`~Date+Site, data=ele_sound_dets_sum,sum,na.rm=TRUE)
   det_sum_DetectorThreshold$Date <- as.Date(det_sum_DetectorThreshold$Date,format="%m/%d/%Y")
   det_sum_DetectorThreshold <- det_sum_DetectorThreshold[order(det_sum_DetectorThreshold$Site,det_sum_DetectorThreshold$Date),]
@@ -673,18 +724,18 @@ for (h in 1:length(files)){
   }
   setwd(paste(parent_dir,"/num_events/rumble",sep=""))
   det_sum_DetectorThreshold_plot <- ggplot(det_sum_DetectorThreshold, aes(x = Date, y =  `Sum Rumbles > Detector Threshold`, colour = Site)) +
-          geom_point(show.legend = FALSE)+
-          scale_y_continuous(trans='log10')+
-          facet_wrap( ~ Site)+
-          ylab(paste0("Number of Rumble Detections >",Detector_ScoreThreshold," Score",sep=""))
+    geom_point(show.legend = FALSE)+
+    scale_y_continuous(trans='log10')+
+    facet_wrap( ~ Site)+
+    ylab(paste0("Number of Rumble Detections >",Detector_ScoreThreshold," Score",sep=""))
   ggsave(plot = det_sum_DetectorThreshold_plot,paste0(standard_name_disk,"_",Detector,"_p",sub("\\d.","",Detector_ScoreThreshold),"_plot.png",sep=""),width =10, height =10 )
 
   if(three_rand_days == "y"){
     det_sum_ScoreThreshold_rand_plot <- ggplot(det_sum_ScoreThreshold_rand, aes(x = Date, y = `Sum Rumbles for Rand Days > Filtered Detector Threshold`, colour = Site)) +
-            geom_point(show.legend = FALSE) +
-            scale_y_continuous(trans='log10')+
-            facet_wrap( ~ Site)+
-            ylab(paste0("Number of Rumble Detections >",Filter_ScoreThreshold," Score",sep=""))
+      geom_point(show.legend = FALSE) +
+      scale_y_continuous(trans='log10')+
+      facet_wrap( ~ Site)+
+      ylab(paste0("Number of Rumble Detections >",Filter_ScoreThreshold," Score",sep=""))
     ggsave(plot = det_sum_ScoreThreshold_rand_plot,
            paste(parent_dir,"/num_events/rumble/",standard_name_disk,"_",
                  Detector,"_p",sub("\\d.","",Filter_ScoreThreshold),"_plot.png",sep=""),width =10, height =10)
@@ -694,7 +745,7 @@ for (h in 1:length(files)){
   #print(det_sum_p4_rand_plot)
 
 
-# #### Create Zero-Days Selection Table ####
+  # #### Create Zero-Days Selection Table ####
   # create dummy selection table with list of sound files from selection tables that have no detections at the filtered detector score threshold, but had detection above the original detector score.
   # rand only
   if(three_rand_days == "y"){
@@ -727,74 +778,74 @@ for (h in 1:length(files)){
     ScoreThreshold_zero_rand$"File Start Date" <- ScoreThreshold_zero_rand$'Begin Date'
 
     ScoreThreshold_zero_rand <- ScoreThreshold_zero_rand[c("Selection", "View", "Channel", "Begin Time (s)",
-                              "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
-                              "Begin Path", "File Offset (s)", "Begin File", "Site",
-                              "Begin Hour", "File Start Date","Begin Date",
-                              "Score", "Count", "Measurable", "Harmonics", "Ambiguous",
-                              "Notes", "Analyst","Rand", "Deployment Number",
-                              "Sound Problems","Call Criteria")]
+                                                           "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
+                                                           "Begin Path", "File Offset (s)", "Begin File", "Site",
+                                                           "Begin Hour", "File Start Date","Begin Date",
+                                                           "Score", "Count", "Measurable", "Harmonics", "Ambiguous",
+                                                           "Notes", "Analyst","Rand", "Deployment Number",
+                                                           "Sound Problems","Call Criteria")]
 
     write.table(ScoreThreshold_zero_rand,file=paste(parent_dir,"/zero_days_SSTs/rumble/",standard_name_disk,"_",Detector,"_p",sub("\\d.","",Filter_ScoreThreshold),"_rand_ZeroDets.txt",sep=""),
                 sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE)
   }
 
   # save table for all detections (rand and non-rand) and for filtered score threshold
-    sounds_det_ScoreTHreshold <- ele_sound_dets[(ele_sound_dets$`Exclude (y/e)` == "Good"),]
-    sounds_det_ScoreTHreshold <- sounds_det_ScoreTHreshold[(sounds_det_ScoreTHreshold$`Sum Rumbles > Filtered Detector Threshold` == 0),]
-    ScoreThreshold_zero <- sounds_det_ScoreTHreshold[c("Date","Site","Begin File","Sound Problems")]
-    ScoreThreshold_zero$`Count` = "NA"
-    ScoreThreshold_zero$Measurable = "NA"
-    ScoreThreshold_zero$Harmonics = ""
-    ScoreThreshold_zero$Ambiguous = ""
-    ScoreThreshold_zero$`Begin Time (s)` = 20
-    ScoreThreshold_zero$`End Time (s)` = 100
-    ScoreThreshold_zero$View = "Spectrogram"
-    ScoreThreshold_zero$Channel = 1
-    ScoreThreshold_zero$`Low Freq (Hz)` = 10
-    ScoreThreshold_zero$`High Freq (Hz)` = 1000
-    ScoreThreshold_zero$Notes = paste("No Hori-Harm rumble detections on this date and site at threshold of",Filter_ScoreThreshold,sep = " ")
-    ScoreThreshold_zero$Selection = seq.int(nrow(ScoreThreshold_zero))
-    ScoreThreshold_zero$`File Offset (s)`= 20
-    ScoreThreshold_zero$'Begin Date' <- as.Date(ScoreThreshold_zero$Date,format = '%m/%d/%Y')
-    ScoreThreshold_zero$'Begin Date'<-format(ScoreThreshold_zero$'Begin Date',"%m/%d/%Y")
-    ScoreThreshold_zero$"Event Date"<-ScoreThreshold_zero$"Begin Date"
-    ScoreThreshold_zero$`Deployment Number` <- deployment_num
-    ScoreThreshold_zero$Score <- "NA"
-    ScoreThreshold_zero$`Begin Path` <- ""
-    ScoreThreshold_zero$Analyst <- "NA"
-    ScoreThreshold_zero$`Call Criteria` <- "NA"
-    ScoreThreshold_zero$`Begin Hour` <- ""
-    ScoreThreshold_zero$"File Start Date" <- ScoreThreshold_zero$'Begin Date'
+  sounds_det_ScoreTHreshold <- ele_sound_dets[(ele_sound_dets$`Exclude (y/e)` == "Good"),]
+  sounds_det_ScoreTHreshold <- sounds_det_ScoreTHreshold[(sounds_det_ScoreTHreshold$`Sum Rumbles > Filtered Detector Threshold` == 0),]
+  ScoreThreshold_zero <- sounds_det_ScoreTHreshold[c("Date","Site","Begin File","Sound Problems")]
+  ScoreThreshold_zero$`Count` = "NA"
+  ScoreThreshold_zero$Measurable = "NA"
+  ScoreThreshold_zero$Harmonics = ""
+  ScoreThreshold_zero$Ambiguous = ""
+  ScoreThreshold_zero$`Begin Time (s)` = 20
+  ScoreThreshold_zero$`End Time (s)` = 100
+  ScoreThreshold_zero$View = "Spectrogram"
+  ScoreThreshold_zero$Channel = 1
+  ScoreThreshold_zero$`Low Freq (Hz)` = 10
+  ScoreThreshold_zero$`High Freq (Hz)` = 1000
+  ScoreThreshold_zero$Notes = paste("No Hori-Harm rumble detections on this date and site at threshold of",Filter_ScoreThreshold,sep = " ")
+  ScoreThreshold_zero$Selection = seq.int(nrow(ScoreThreshold_zero))
+  ScoreThreshold_zero$`File Offset (s)`= 20
+  ScoreThreshold_zero$'Begin Date' <- as.Date(ScoreThreshold_zero$Date,format = '%m/%d/%Y')
+  ScoreThreshold_zero$'Begin Date'<-format(ScoreThreshold_zero$'Begin Date',"%m/%d/%Y")
+  ScoreThreshold_zero$"Event Date"<-ScoreThreshold_zero$"Begin Date"
+  ScoreThreshold_zero$`Deployment Number` <- deployment_num
+  ScoreThreshold_zero$Score <- "NA"
+  ScoreThreshold_zero$`Begin Path` <- ""
+  ScoreThreshold_zero$Analyst <- "NA"
+  ScoreThreshold_zero$`Call Criteria` <- "NA"
+  ScoreThreshold_zero$`Begin Hour` <- ""
+  ScoreThreshold_zero$"File Start Date" <- ScoreThreshold_zero$'Begin Date'
 
-    ScoreThreshold_zero <- ScoreThreshold_zero[c("Selection",
-                                                 "View",
-                                                 "Channel",
-                                                 "Begin Time (s)",
-                                                 "End Time (s)",
-                                                 "Low Freq (Hz)",
-                                                 "High Freq (Hz)",
-                                                 "Begin Path",
-                                                 "File Offset (s)",
-                                                 "Begin File",
-                                                 "Site",
-                                                 "Begin Hour",
-                                                 "File Start Date",
-                                                 "Begin Date",
-                                                 "Score",
-                                                 "Count",
-                                                 "Measurable",
-                                                 "Harmonics",
-                                                 "Ambiguous",
-                                                 "Notes",
-                                                 "Analyst",
-                                                 "Deployment Number",
-                                                 "Sound Problems",
-                                                 "Call Criteria")]
+  ScoreThreshold_zero <- ScoreThreshold_zero[c("Selection",
+                                               "View",
+                                               "Channel",
+                                               "Begin Time (s)",
+                                               "End Time (s)",
+                                               "Low Freq (Hz)",
+                                               "High Freq (Hz)",
+                                               "Begin Path",
+                                               "File Offset (s)",
+                                               "Begin File",
+                                               "Site",
+                                               "Begin Hour",
+                                               "File Start Date",
+                                               "Begin Date",
+                                               "Score",
+                                               "Count",
+                                               "Measurable",
+                                               "Harmonics",
+                                               "Ambiguous",
+                                               "Notes",
+                                               "Analyst",
+                                               "Deployment Number",
+                                               "Sound Problems",
+                                               "Call Criteria")]
 
-    write.table(ScoreThreshold_zero,file=paste(parent_dir,"/zero_days_SSTs/rumble/",standard_name_disk,"_",Detector,"_p",sub("\\d.","",Filter_ScoreThreshold),"_ZeroDets.txt",sep=""),
-                sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE)
+  write.table(ScoreThreshold_zero,file=paste(parent_dir,"/zero_days_SSTs/rumble/",standard_name_disk,"_",Detector,"_p",sub("\\d.","",Filter_ScoreThreshold),"_ZeroDets.txt",sep=""),
+              sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE)
 
-#### delete all folders in the Processed folder ####
+  #### delete all folders in the Processed folder ####
   delete_all_folders <- function(path) {
     # List all directories in the given path
     dirs <- list.dirs(processed_HH, full.names = TRUE, recursive = FALSE)

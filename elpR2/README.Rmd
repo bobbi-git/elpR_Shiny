@@ -43,6 +43,11 @@ install.packages(c("devtools", "roxygen2"))
 devtools::install()
 ```
 
+
+```{r, eval=FALSE}
+devtools::document()
+```
+
 6) Load in elpR2 functions by typing the following command in the console:
 ```{r, eval=FALSE}
 devtools::load_all()

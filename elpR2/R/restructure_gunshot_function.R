@@ -140,7 +140,7 @@ restructure_gunshot_function <- function(
     gun_new$`Begin Date`<- as.Date(gun_new$'Selection Begin DateTime',"%Y%m%d",tz="Africa/Brazzaville") # different from File Name Date in that it is the date of the event
     gun_new$`Begin Clock Time` <-format(gun_new$`Selection Begin DateTime`,"%H:%M:%S") # Time of event
     gun_new$`Begin Hour` <- format(as.POSIXct( gun_new$`Begin Clock Time` ,format="%H:%M:%S"),"%H")# hour(gun_new$`Begin Clock Time`)
-    gun_new$CFD<-NA #add gunshot coding annotation column
+    gun_new$CDF<-NA #add gunshot coding annotation column
     gun_new$`Gun Type` <- NA
     gun_new$Notes<-NA #add "Notes" column
     gun_new$Analyst<-NA #add "Analyst" column
@@ -151,7 +151,7 @@ restructure_gunshot_function <- function(
                     nchar(str_match(gun_new$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}\\s*(.*?)\\s*_20")[,1])-3)
     gun_order<-gun_new[c("Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
                          "Begin Path", "File Offset (s)", "Begin File", "Begin Date","Begin Clock Time","Site", "Begin Hour",
-                         "File Start Date", "Score", "CFD","Gun Type","Notes", "Analyst", "Deployment")] #reorder columns
+                         "File Start Date", "Score", "CDF","Gun Type","Notes", "Analyst", "Deployment")] #reorder columns
     gun_sort<-gun_order[order(gun_order$"File Offset (s)"),]# sort dataframe by file offset
     gun_sound<-merge(gun_sort,sound_problem,by="Begin File",all.x=T)# cross-reference with sound problems if the table is empty and create dummy values
     gun_sound_exclude <- subset(gun_sound,`Exclude (y/e)` == "e" | `Exclude (y/e)` == "Good") # filter selection table only by good sounds and exclude bad sounds
@@ -200,7 +200,7 @@ restructure_gunshot_function <- function(
       gun_sound_table <- if(nrow(gun_merged)>0){
         gun_sound <- gun_merged[c("Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
                                   "Begin Path", "File Offset (s)", "Begin File", "Site", "Begin Date", "Begin Clock Time","Begin Hour",
-                                  "File Start Date", "Score", "CFD", "Gun Type", "Notes", "Analyst", "Deployment"
+                                  "File Start Date", "Score", "CDF", "Gun Type", "Notes", "Analyst", "Deployment"
                                   )] #"Sound Problems","Call Criteria","Disk"
         gun_th<-filter(gun_sound,gun_sound$"Score">=Filter_ScoreThreshold) #filter the merged table by score threshold
         write.table(gun_th,file=paste(parent_dir,"/Selection_Tables/gunshot/final/p",
@@ -302,14 +302,14 @@ restructure_gunshot_function <- function(
   No_dets_table$`Begin Hour` <- format(as.POSIXct( No_dets_table$`Begin Clock Time` ,format="%H:%M:%S"),"%H")# hour(gun_new$`Begin Clock Time`)
   No_dets_table$Site <- sub("_.*","",No_dets_table$`Begin File`)
   No_dets_table$Score <- "NA"
-  No_dets_table$CFD <- "NA"
+  No_dets_table$CDF <- "NA"
   No_dets_table$`Gun Type` <- "NA"
   No_dets_table$Notes <- paste("No detections on this sound file at the score threshold of",Filter_ScoreThreshold,sep=" ")
   No_dets_table$Analyst <- "NA"
   No_dets_table$Deployment <- deployment_num
   No_dets_table_new<-No_dets_table[c("Selection", "View", "Channel", "Begin Time (s)", "End Time (s)", "Low Freq (Hz)", "High Freq (Hz)",
                        "Begin Path", "File Offset (s)", "Begin File", "Begin Date","Begin Clock Time","Site", "Begin Hour",
-                       "File Start Date", "Score", "CFD","Gun Type","Notes", "Analyst", "Deployment")] #reorder columns
+                       "File Start Date", "Score", "CDF","Gun Type","Notes", "Analyst", "Deployment")] #reorder columns
   write.table(No_dets_table_new,file=paste(parent_dir,"/zero_days_SSTs/gunshot/",filtered_table_name,"_No_Dets.txt",sep=""),
               sep="\t",na="",col.names=TRUE,row.names=FALSE,quote=FALSE)
 

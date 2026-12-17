@@ -40,6 +40,7 @@ Imports:
     mapview,
     DT,
     webshot2,
+    chron,
     here
 Config/roxygen2/version: 8.0.0
 RoxygenNote: 7.3.3

@@ -182,30 +182,30 @@ data_summaries_function <- function(
     rand_dates_needed,
     events_bad_sound_remove,
     output = file.path(parent_dir, "data_summaries")
-  ){
+){
 
   print("Running data_summaries_function...")
   og_dir <- getwd() #to reset wd at the end of the function
 
-    graphics.off()  # close all plot devices
-    gc()            # collect garbage
+  graphics.off()  # close all plot devices
+  gc()            # collect garbage
 
-    if(sound_check_include == "y"){
-      print("you indicated that you have a sound_check file for this script to filter out bad sounds")
-    } else {print("you indicated that you DO NOT have a sound_check file for this script to filter out bad sounds")
-        }
-    if(rand_dates_needed == "y"){
-      print("you indicated that you would like to filter the selections by those that fall on a pre-selected random date")
-    } else { print("you indicated that you DO NOT want to filter the selections by those that fall on a pre-selected random date. All dates will be included in results")
-      }
-    if(events_bad_sound_remove == "y"){
-      print("you want to remove detections that occur on sound files with <23 hrs of sound")
-    } else {print("you DO NOT want to remove detections that occur on sound files with <23 hrs of sound. Detections that occur on partial sound dates will be included in results")
-        }
-    if(use_only_sites_provided == "y"){
-      print("you only want to include the sites that were listed in the site_lat_long file. This might result in detections being excluded if they occur on sites not included in the site_lat_long file")
-    } else {print("you want to include all sites that are in the merged selection tables, and will not filter only by sites listed in the site_lat_long file.")
-        }
+  if(sound_check_include == "y"){
+    print("you indicated that you have a sound_check file for this script to filter out bad sounds")
+  } else {print("you indicated that you DO NOT have a sound_check file for this script to filter out bad sounds")
+  }
+  if(rand_dates_needed == "y"){
+    print("you indicated that you would like to filter the selections by those that fall on a pre-selected random date")
+  } else { print("you indicated that you DO NOT want to filter the selections by those that fall on a pre-selected random date. All dates will be included in results")
+  }
+  if(events_bad_sound_remove == "y"){
+    print("you want to remove detections that occur on sound files with <23 hrs of sound")
+  } else {print("you DO NOT want to remove detections that occur on sound files with <23 hrs of sound. Detections that occur on partial sound dates will be included in results")
+  }
+  if(use_only_sites_provided == "y"){
+    print("you only want to include the sites that were listed in the site_lat_long file. This might result in detections being excluded if they occur on sites not included in the site_lat_long file")
+  } else {print("you want to include all sites that are in the merged selection tables, and will not filter only by sites listed in the site_lat_long file.")
+  }
 
   # all tables and plots are written to the user-chosen output folder
   output <- normalizePath(output, winslash = "/", mustWork = FALSE)
@@ -214,87 +214,87 @@ data_summaries_function <- function(
   print(paste("Data summaries will be saved to:", output))
   setwd(output)
 
-    # install and load necessary packages
-    det_sum_packages <- c("shiny","dplyr", "tidyverse","stringr","purrr","lubridate","readxl","stargazer","broom","ggplot2")
-     # options(warn = -1) # turn this on again if warnings are too much
-    for (i in det_sum_packages){
-      if (!require(i, quietly = TRUE, character.only = TRUE)){
-        install.packages(i)
-        library(i, character.only = TRUE)
-      }
+  # install and load necessary packages
+  det_sum_packages <- c("shiny","dplyr", "tidyverse","stringr","purrr","lubridate","readxl","stargazer","broom","ggplot2")
+  # options(warn = -1) # turn this on again if warnings are too much
+  for (i in det_sum_packages){
+    if (!require(i, quietly = TRUE, character.only = TRUE)){
+      install.packages(i)
+      library(i, character.only = TRUE)
     }
+  }
 
-   # Define helper to not kill function if saving fails
-    safe_ggsave <- function(filename, plot, ...) {
-      tryCatch(
-        ggsave(filename, plot = plot, ...),
-        error = function(e) {
-          warning("ggsave failed for ", filename, ": ", conditionMessage(e))
-        }
+  # Define helper to not kill function if saving fails
+  safe_ggsave <- function(filename, plot, ...) {
+    tryCatch(
+      ggsave(filename, plot = plot, ...),
+      error = function(e) {
+        warning("ggsave failed for ", filename, ": ", conditionMessage(e))
+      }
+    )
+  }
+
+  # normalize_detection_table <- function(table, event_count_column, file_path = NA_character_) {
+  #   if (!(event_count_column %in% names(table))) {
+  #     stop(
+  #       "Selection table lacks the selected event-count column '",
+  #       event_count_column,
+  #       "': ",
+  #       file_path
+  #     )
+  #   }
+  #   if (event_count_column != "Count") {
+  #     names(table)[names(table) == event_count_column] <- "Count"
+  #   }
+  #   table$Count <- as.numeric(table$Count)
+  #   table$`File Offset (s)` <- as.numeric(table$`File Offset (s)`)
+  #   table
+  # }
+  normalize_detection_table <- function(table, event_count_column,
+                                        file_path = NA_character_) {
+    deployment_columns <- intersect(
+      c("Deployment Number", "Deployment", "Dep Num"),
+      names(table)
+    )
+
+    if (length(deployment_columns) != 1L) {
+      stop(
+        "Selection table must contain exactly one deployment column named ",
+        "'Deployment Number', 'Deployment', or 'Dep Num'; found: ",
+        if (length(deployment_columns) == 0L) {
+          "none"
+        } else {
+          paste(deployment_columns, collapse = ", ")
+        },
+        ": ",
+        file_path
       )
     }
 
-    # normalize_detection_table <- function(table, event_count_column, file_path = NA_character_) {
-    #   if (!(event_count_column %in% names(table))) {
-    #     stop(
-    #       "Selection table lacks the selected event-count column '",
-    #       event_count_column,
-    #       "': ",
-    #       file_path
-    #     )
-    #   }
-    #   if (event_count_column != "Count") {
-    #     names(table)[names(table) == event_count_column] <- "Count"
-    #   }
-    #   table$Count <- as.numeric(table$Count)
-    #   table$`File Offset (s)` <- as.numeric(table$`File Offset (s)`)
-    #   table
-    # }
-    normalize_detection_table <- function(table, event_count_column,
-                                          file_path = NA_character_) {
-      deployment_columns <- intersect(
-        c("Deployment Number", "Deployment", "Dep Num"),
-        names(table)
-      )
-
-      if (length(deployment_columns) != 1L) {
-        stop(
-          "Selection table must contain exactly one deployment column named ",
-          "'Deployment Number', 'Deployment', or 'Dep Num'; found: ",
-          if (length(deployment_columns) == 0L) {
-            "none"
-          } else {
-            paste(deployment_columns, collapse = ", ")
-          },
-          ": ",
-          file_path
-        )
-      }
-
-      if (deployment_columns != "Deployment Number") {
-        names(table)[names(table) == deployment_columns] <- "Deployment Number"
-      }
-
-      if (!(event_count_column %in% names(table))) {
-        stop(
-          "Selection table lacks the selected event-count column '",
-          event_count_column,
-          "': ",
-          file_path
-        )
-      }
-
-      if (event_count_column != "Count") {
-        names(table)[names(table) == event_count_column] <- "Count"
-      }
-
-      table$Count <- as.numeric(table$Count)
-      table$`File Offset (s)` <- as.numeric(table$`File Offset (s)`)
-      table
+    if (deployment_columns != "Deployment Number") {
+      names(table)[names(table) == deployment_columns] <- "Deployment Number"
     }
 
-    ## Make any error drop us into seeing where it came from
-    #options(error = rlang::entrace)  # requires rlang
+    if (!(event_count_column %in% names(table))) {
+      stop(
+        "Selection table lacks the selected event-count column '",
+        event_count_column,
+        "': ",
+        file_path
+      )
+    }
+
+    if (event_count_column != "Count") {
+      names(table)[names(table) == event_count_column] <- "Count"
+    }
+
+    table$Count <- as.numeric(table$Count)
+    table$`File Offset (s)` <- as.numeric(table$`File Offset (s)`)
+    table
+  }
+
+  ## Make any error drop us into seeing where it came from
+  #options(error = rlang::entrace)  # requires rlang
 
 
   # file names
@@ -303,79 +303,79 @@ data_summaries_function <- function(
   #### LOAD IN ALL DATA ####
 
   ##### Sound Check Files #####
-    # Should read in excel tables, not .txt files since those aren't frequently updated
-    if(sound_check_include == "y"){
-      sound_check_list <- list.files(path = sound_checks,
-                                     recursive=T,
-                                     full.names=TRUE,
-                                     pattern = "*.xlsx") # list all the selection tables in the selection_tables folder
-      #sound_check_list <- lapply(sound_check_list, function(x) {read.table(file = x, header = T, sep ="\t", check.names=FALSE,quote = "\"",comment.char = "")})  # Read the files in, assuming tab separator
-      #sound_check_list <- rapply(sound_check_list, as.character, how = "replace") #make all columns character types before merging
-      #sound_check_merge_df <- do.call("rbind", lapply(sound_check_list_df, as.data.frame)) # Combine them (the events cross over between sites and cuts off the last site - use the rbind.fill function)
-      # sum(sapply(all_txt_df, nrow))
-      sound_check_list_df <- lapply(sound_check_list, read_xlsx,
-                                    sheet = "Sounds",
-                                    col_names = TRUE,
-                                    col_types = "text")  # Read the files in
-      sound_check_list_df <- lapply(sound_check_list_df, function(df) {
-        if("SampleRate" %in% names(df)) {
-          df$SampleRate <- as.numeric(as.character(df$SampleRate))
-        }
-        if ("Deployment Number" %in% names(df)) {
-          df$`Deployment Number` <- as.numeric(as.character(df$`Deployment Number`))
-        }
-        return(df)
-      })
-      sound_check_merge_df <- dplyr::bind_rows(sound_check_list_df) # merge all sound check files together
-      cols.nums <- c("Duration Hours",'File Duration (s)',"SampleRate")
-      sound_check_merge_df[cols.nums] <- sapply(sound_check_merge_df[cols.nums],as.numeric) # set specific columns as numeric
-      sound_check_merge_df$`File Start DateTime` <- as.POSIXct(str_extract(sound_check_merge_df$`Current File Name`,"\\d{8}.\\d{6}"),format='%Y%m%d_%H%M%S',origin = "1970-01-01",tz="Africa/Brazzaville") # convert the data and time charaters to real date and time with the correct time zone
-      sound_check_merge_df$`File Start Date` <- format(as.Date(str_extract(sound_check_merge_df$'Current File Name' ,"\\d{8}.\\d{6}"),"%Y%m%d"),"%m/%d/%Y")
-      sound_check_merge_df$`File End DateTime` <- sound_check_merge_df$`File Start DateTime`+ sound_check_merge_df$`File Duration (s)`
-      sound_check_merge_df$`File End Date` <- format(as.Date(sound_check_merge_df$`File End DateTime`,"%Y%m%d",tz="Africa/Brazzaville"),"%m/%d/%Y")
-      sound_check_merge_df$Detector <- "Sound Check"
-      sound_check_merge_df$'Sound Check Count' <- "sound check"
-      sound_check_merge_df <-dplyr::rename(sound_check_merge_df,`File Name` = `Current File Name`) # rename to, from
-      #sound_check_merge_df <-rename(sound_check_merge_df,`Deployment Number` = `Deployment`) # rename to, from
-      # Check if "Deployment" exists and "Deployment Number" doesn't
-      if ("Deployment" %in% names(sound_check_merge_df) &&
-          !("Deployment Number" %in% names(sound_check_merge_df))) {
-        sound_check_merge_df <- dplyr::rename(sound_check_merge_df,
-                                       `Deployment Number` = `Deployment`)
+  # Should read in excel tables, not .txt files since those aren't frequently updated
+  if(sound_check_include == "y"){
+    sound_check_list <- list.files(path = sound_checks,
+                                   recursive=T,
+                                   full.names=TRUE,
+                                   pattern = "*.xlsx") # list all the selection tables in the selection_tables folder
+    #sound_check_list <- lapply(sound_check_list, function(x) {read.table(file = x, header = T, sep ="\t", check.names=FALSE,quote = "\"",comment.char = "")})  # Read the files in, assuming tab separator
+    #sound_check_list <- rapply(sound_check_list, as.character, how = "replace") #make all columns character types before merging
+    #sound_check_merge_df <- do.call("rbind", lapply(sound_check_list_df, as.data.frame)) # Combine them (the events cross over between sites and cuts off the last site - use the rbind.fill function)
+    # sum(sapply(all_txt_df, nrow))
+    sound_check_list_df <- lapply(sound_check_list, read_xlsx,
+                                  sheet = "Sounds",
+                                  col_names = TRUE,
+                                  col_types = "text")  # Read the files in
+    sound_check_list_df <- lapply(sound_check_list_df, function(df) {
+      if("SampleRate" %in% names(df)) {
+        df$SampleRate <- as.numeric(as.character(df$SampleRate))
       }
-      sound_check_merge_df$`Deployment Number` <- as.numeric(sound_check_merge_df$`Deployment Number`)
-      sound_check_merge_df2 <- sound_check_merge_df[,c("Site", "File Name","File Duration (s)","File Start DateTime","File Start Date","File End DateTime",
-                                                       "File End Date","Sound Check Count","Exclude (y/e)","Notes",
-                                                       "Deployment Number")] # create new dataframe with specific columns
-      sound_check_merge_df2 <- dplyr::rename(sound_check_merge_df2, "Date" = "File Start Date")
-      sound_check_merge_df2$`File Start DateTime` <- as.POSIXct(str_extract(sound_check_merge_df2$'File Name',"\\d{8}.\\d{6}"),format='%Y%m%d_%H%M%S',origin = "1970-01-01",tz="Africa/Brazzaville") # convert the data and time charaters to real date and time with the correct time zone
-      sound_check_merge_df2$`File Start Date` <- format(as.Date(str_extract(sound_check_merge_df2$'File Name' ,"\\d{8}.\\d{6}"),"%Y%m%d"),"%m/%d/%Y")
-      sound_check_merge_df2$`File End DateTime` <- sound_check_merge_df2$`File Start DateTime`+ sound_check_merge_df2$`File Duration (s)`
-      sound_check_merge_df2$`File End Date` <- format(as.Date(sound_check_merge_df2$`File End DateTime`,"%Y%m%d",tz="Africa/Brazzaville"),"%m/%d/%Y")
-      sound_check_merge_df2$Hour <- hour(sound_check_merge_df2$`File Start DateTime`)
-      sound_check_merge_df2$Date <- as.Date(sound_check_merge_df$`File Start Date`,format="%m/%d/%Y")
-      sound_check_merge_df2$`Sound Check File` <-
+      if ("Deployment Number" %in% names(df)) {
+        df$`Deployment Number` <- as.numeric(as.character(df$`Deployment Number`))
+      }
+      return(df)
+    })
+    sound_check_merge_df <- dplyr::bind_rows(sound_check_list_df) # merge all sound check files together
+    cols.nums <- c("Duration Hours",'File Duration (s)',"SampleRate")
+    sound_check_merge_df[cols.nums] <- sapply(sound_check_merge_df[cols.nums],as.numeric) # set specific columns as numeric
+    sound_check_merge_df$`File Start DateTime` <- as.POSIXct(str_extract(sound_check_merge_df$`Current File Name`,"\\d{8}.\\d{6}"),format='%Y%m%d_%H%M%S',origin = "1970-01-01",tz="Africa/Brazzaville") # convert the data and time charaters to real date and time with the correct time zone
+    sound_check_merge_df$`File Start Date` <- format(as.Date(str_extract(sound_check_merge_df$'Current File Name' ,"\\d{8}.\\d{6}"),"%Y%m%d"),"%m/%d/%Y")
+    sound_check_merge_df$`File End DateTime` <- sound_check_merge_df$`File Start DateTime`+ sound_check_merge_df$`File Duration (s)`
+    sound_check_merge_df$`File End Date` <- format(as.Date(sound_check_merge_df$`File End DateTime`,"%Y%m%d",tz="Africa/Brazzaville"),"%m/%d/%Y")
+    sound_check_merge_df$Detector <- "Sound Check"
+    sound_check_merge_df$'Sound Check Count' <- "sound check"
+    sound_check_merge_df <-dplyr::rename(sound_check_merge_df,`File Name` = `Current File Name`) # rename to, from
+    #sound_check_merge_df <-rename(sound_check_merge_df,`Deployment Number` = `Deployment`) # rename to, from
+    # Check if "Deployment" exists and "Deployment Number" doesn't
+    if ("Deployment" %in% names(sound_check_merge_df) &&
+        !("Deployment Number" %in% names(sound_check_merge_df))) {
+      sound_check_merge_df <- dplyr::rename(sound_check_merge_df,
+                                            `Deployment Number` = `Deployment`)
+    }
+    sound_check_merge_df$`Deployment Number` <- as.numeric(sound_check_merge_df$`Deployment Number`)
+    sound_check_merge_df2 <- sound_check_merge_df[,c("Site", "File Name","File Duration (s)","File Start DateTime","File Start Date","File End DateTime",
+                                                     "File End Date","Sound Check Count","Exclude (y/e)","Notes",
+                                                     "Deployment Number")] # create new dataframe with specific columns
+    sound_check_merge_df2 <- dplyr::rename(sound_check_merge_df2, "Date" = "File Start Date")
+    sound_check_merge_df2$`File Start DateTime` <- as.POSIXct(str_extract(sound_check_merge_df2$'File Name',"\\d{8}.\\d{6}"),format='%Y%m%d_%H%M%S',origin = "1970-01-01",tz="Africa/Brazzaville") # convert the data and time charaters to real date and time with the correct time zone
+    sound_check_merge_df2$`File Start Date` <- format(as.Date(str_extract(sound_check_merge_df2$'File Name' ,"\\d{8}.\\d{6}"),"%Y%m%d"),"%m/%d/%Y")
+    sound_check_merge_df2$`File End DateTime` <- sound_check_merge_df2$`File Start DateTime`+ sound_check_merge_df2$`File Duration (s)`
+    sound_check_merge_df2$`File End Date` <- format(as.Date(sound_check_merge_df2$`File End DateTime`,"%Y%m%d",tz="Africa/Brazzaville"),"%m/%d/%Y")
+    sound_check_merge_df2$Hour <- hour(sound_check_merge_df2$`File Start DateTime`)
+    sound_check_merge_df2$Date <- as.Date(sound_check_merge_df$`File Start Date`,format="%m/%d/%Y")
+    sound_check_merge_df2$`Sound Check File` <-
       #View(sound_check_merge_df2)
       #names(sound_check_merge_df2)
       #dim(sound_check_merge_df2)
       #str(sound_check_merge_df2)
       #unique(sound_check_merge_df2$`Exclude (y/e)`, na.rm=T)
       write.table(sound_check_merge_df2,paste(output,"/summary_tables/",proj_dep_name,"_soundCheck_merged.txt",sep=""),sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
-      print(paste("Minimum Sound Check Date",min(sound_check_merge_df2$'File Start DateTime', na.rm = TRUE),sep=" ")) # 2017-10-02 WAT
-      print(paste("Maximum Sound Check Date",max(sound_check_merge_df2$'File Start DateTime', na.rm = TRUE),sep = " ")) # 2023-11-27 WAT
-      print(paste("Total hours of sounds in this dataset:",round(sum(sound_check_merge_df2$`File Duration (s)`, na.rm=TRUE)/60/60, digits = 4),sep= " "))
-      print(paste("Total years of sounds in this dataset:",round(sum(sound_check_merge_df2$`File Duration (s)`, na.rm=TRUE)/60/60/24/365, digits = 4),sep= " "))
-    }
+    print(paste("Minimum Sound Check Date",min(sound_check_merge_df2$'File Start DateTime', na.rm = TRUE),sep=" ")) # 2017-10-02 WAT
+    print(paste("Maximum Sound Check Date",max(sound_check_merge_df2$'File Start DateTime', na.rm = TRUE),sep = " ")) # 2023-11-27 WAT
+    print(paste("Total hours of sounds in this dataset:",round(sum(sound_check_merge_df2$`File Duration (s)`, na.rm=TRUE)/60/60, digits = 4),sep= " "))
+    print(paste("Total years of sounds in this dataset:",round(sum(sound_check_merge_df2$`File Duration (s)`, na.rm=TRUE)/60/60/24/365, digits = 4),sep= " "))
+  }
 
 
   ##### Rand Dates  #####
-    #(3 random dates per week for event data, beginning in deployment 4)
-    if(rand_dates_needed == "y"){
-      elp_rand<-read.table(paste(parent_dir, '/rand-days/Rand_dates.csv', sep=""),header=TRUE,sep="\t",row.names=NULL) #read in rand file that contains 3 random days per week of the survey
-      elp_rand$Date<-format(as.Date(elp_rand$Date,"%d-%b-%y"), "%m/%d/%Y") #tell R what the date structure is and read it as date and format the date to match Raven selection tables
-      elp_rand$Date <- as.Date(elp_rand$Date,"%m/%d/%Y")
-      elp_rand$"Rand"<-"rand" #create a column that is populated with "rand" to merge with the selection tables
-    }
+  #(3 random dates per week for event data, beginning in deployment 4)
+  if(rand_dates_needed == "y"){
+    elp_rand <- read_random_dates(
+      paste(parent_dir, "/rand-days/Rand_dates.csv", sep = "")
+    )
+    elp_rand$"Rand"<-"rand" #create a column that is populated with "rand" to merge with the selection tables
+  }
 
   ##### Selection Tables #####
   # (event detections (0+))
@@ -394,7 +394,7 @@ data_summaries_function <- function(
   cols.num <- c("Count","Deployment Number",'File Offset (s)')
   events_merge_df[cols.num] <- lapply(events_merge_df[cols.num],as.numeric)
   events_merge_df$Site <- substr(str_match(events_merge_df$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}.")[,1],1,
-                              nchar(str_match(events_merge_df$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}.")[,1])-1)
+                                 nchar(str_match(events_merge_df$`Begin File`,"[a-zA-Z]{2}\\d{2}[a-zA-Z]{1}.")[,1])-1)
   #stem(as.numeric(events_merge_df$`Begin Hour`))
   #unique(events_merge_df$`Begin Hour`)
 
@@ -422,38 +422,38 @@ data_summaries_function <- function(
 
   ##### Zero-Days Tables  #####
   # selection tables with 0 hori-harm detections at filtered score threshold on rand dates
-    if(!is.null(zero_txt) && length(zero_txt) == 1 && nzchar(zero_txt) && dir.exists(zero_txt)){
-      zero_days<-list.files(path = zero_txt,recursive=T,full.names=TRUE, pattern = "*.txt") # list all the selection tables in the selection_tables folder
-      zero_days_list <- lapply(zero_days, function(x) {
-        normalize_detection_table(
-          read.table(file = x, header = T, sep ="\t", check.names=FALSE,quote = "\"",comment.char = ""),
-          event_count_column = event_count_column,
-          file_path = x
-        )})  # Read and normalize zero-day tables
-      names(zero_days_list) <- basename(zero_days) # name the objects in list as the file names
-      zero_days_df <- dplyr::bind_rows(zero_days_list) # merge all tables together
-      zero_days_df$Rand <- ""
-      #zero_days_df<- rename(zero_days_df, "Deployment Number" = "Deployment")
-      #View(zero_days_df)
-      #names(zero_days_df)
+  if(!is.null(zero_txt) && length(zero_txt) == 1 && nzchar(zero_txt) && dir.exists(zero_txt)){
+    zero_days<-list.files(path = zero_txt,recursive=T,full.names=TRUE, pattern = "*.txt") # list all the selection tables in the selection_tables folder
+    zero_days_list <- lapply(zero_days, function(x) {
+      normalize_detection_table(
+        read.table(file = x, header = T, sep ="\t", check.names=FALSE,quote = "\"",comment.char = ""),
+        event_count_column = event_count_column,
+        file_path = x
+      )})  # Read and normalize zero-day tables
+    names(zero_days_list) <- basename(zero_days) # name the objects in list as the file names
+    zero_days_df <- dplyr::bind_rows(zero_days_list) # merge all tables together
+    zero_days_df$Rand <- ""
+    #zero_days_df<- rename(zero_days_df, "Deployment Number" = "Deployment")
+    #View(zero_days_df)
+    #names(zero_days_df)
 
-      zero_days_df2 <- zero_days_df[,c("Site", "Begin File","File Offset (s)","Count",
-                                       "Deployment Number", "Notes", "Rand")]
-      #zero_days_df2 <- dplyr::rename(zero_days_df2, "Event Count" = "Count")
-      zero_days_df2 <- dplyr::rename(zero_days_df2, "File Name" = "Begin File")
-      zero_days_df2$'Count' <- 0
-      zero_days_df2$`File Start DateTime` <- as.POSIXct(str_extract(zero_days_df2$`File Name`,"\\d{8}.\\d{6}"),format='%Y%m%d_%H%M%S',origin = "1970-01-01",tz="Africa/Brazzaville") # convert the data and time charaters to real date and time with the correct time zone
-      zero_days_df2$`File Start Date` <- format(as.Date(str_extract(zero_days_df2$'File Name' ,"\\d{8}.\\d{6}"),"%Y%m%d"),"%m/%d/%Y")
-      zero_days_df2$`Detection DateTime` <- zero_days_df2$`File Start DateTime`+ zero_days_df2$`File Offset (s)`
-      zero_days_df2$`Date` <- as.Date(zero_days_df2$`Detection DateTime`,"%Y%m%d",tz="Africa/Brazzaville")
-      zero_days_df2$`Hour` <- hour(zero_days_df2$`File Start DateTime`)
-      zero_days_df2$Detector <- detector_name
-    }
+    zero_days_df2 <- zero_days_df[,c("Site", "Begin File","File Offset (s)","Count",
+                                     "Deployment Number", "Notes", "Rand")]
+    #zero_days_df2 <- dplyr::rename(zero_days_df2, "Event Count" = "Count")
+    zero_days_df2 <- dplyr::rename(zero_days_df2, "File Name" = "Begin File")
+    zero_days_df2$'Count' <- 0
+    zero_days_df2$`File Start DateTime` <- as.POSIXct(str_extract(zero_days_df2$`File Name`,"\\d{8}.\\d{6}"),format='%Y%m%d_%H%M%S',origin = "1970-01-01",tz="Africa/Brazzaville") # convert the data and time charaters to real date and time with the correct time zone
+    zero_days_df2$`File Start Date` <- format(as.Date(str_extract(zero_days_df2$'File Name' ,"\\d{8}.\\d{6}"),"%Y%m%d"),"%m/%d/%Y")
+    zero_days_df2$`Detection DateTime` <- zero_days_df2$`File Start DateTime`+ zero_days_df2$`File Offset (s)`
+    zero_days_df2$`Date` <- as.Date(zero_days_df2$`Detection DateTime`,"%Y%m%d",tz="Africa/Brazzaville")
+    zero_days_df2$`Hour` <- hour(zero_days_df2$`File Start DateTime`)
+    zero_days_df2$Detector <- detector_name
+  }
 
   #### Site information ####
-    # if(exists("site_lat_long")){
-    #   site_info_names <- names(site_lat_long)
-    # }
+  # if(exists("site_lat_long")){
+  #   site_info_names <- names(site_lat_long)
+  # }
   site_info_names <- character()
   if (!is.null(site_lat_long)) {
     site_info_names <- setdiff(names(site_lat_long), "Site")
@@ -463,42 +463,42 @@ data_summaries_function <- function(
 
   #create table for every hour from the first to last in detector files
   # combing events and zero days
-    if(!is.null(zero_txt) && length(zero_txt) == 1 && nzchar(zero_txt) && dir.exists(zero_txt)){
-      events_dets_df_zero <- full_join(events_dets_df,zero_days_df2)
-      print(paste("Total Events in merged table:",sum(events_dets_df_zero$Count,na.rm=T), sep = " ")) # 2382
-      print(paste("Min date in merged table:",min(events_dets_df_zero$Date), sep = " "))
-      print(paste("Max date in merged table:",max(events_dets_df_zero$Date), sep = " "))
-    } else {
-      events_dets_df_zero <- events_dets_df
-    }
+  if(!is.null(zero_txt) && length(zero_txt) == 1 && nzchar(zero_txt) && dir.exists(zero_txt)){
+    events_dets_df_zero <- full_join(events_dets_df,zero_days_df2)
+    print(paste("Total Events in merged table:",sum(events_dets_df_zero$Count,na.rm=T), sep = " ")) # 2382
+    print(paste("Min date in merged table:",min(events_dets_df_zero$Date), sep = " "))
+    print(paste("Max date in merged table:",max(events_dets_df_zero$Date), sep = " "))
+  } else {
+    events_dets_df_zero <- events_dets_df
+  }
   # stem(events_dets_df_zero$Hour)
   # events_dets_df_zero$Month <- month(events_dets_df_zero$Date)
   # events_dets_df_zero$Year <- year(events_dets_df_zero$Date)
 
 
   # add sound check (if user requested)
-    if(events_bad_sound_remove == "y"| sound_check_include == "y"){
-           events_dets_df_zero <- full_join(events_dets_df_zero,sound_check_merge_df2) # merge det df with sound check
-           # PATCH: drop every row (detections, zero-days and sound-check rows) that belongs to an excluded file
-           excluded_files <- unique(sound_check_merge_df2$`File Name`[sound_check_merge_df2$`Exclude (y/e)` %in% c("y", "Y", "e", "E")])
-           events_dets_df_zero <- events_dets_df_zero %>%
-             filter(!(`File Name` %in% excluded_files))
-          }
+  if(events_bad_sound_remove == "y"| sound_check_include == "y"){
+    events_dets_df_zero <- full_join(events_dets_df_zero,sound_check_merge_df2) # merge det df with sound check
+    # PATCH: drop every row (detections, zero-days and sound-check rows) that belongs to an excluded file
+    excluded_files <- unique(sound_check_merge_df2$`File Name`[sound_check_merge_df2$`Exclude (y/e)` %in% c("y", "Y", "e", "E")])
+    events_dets_df_zero <- events_dets_df_zero %>%
+      filter(!(`File Name` %in% excluded_files))
+  }
   # sum(events_dets_df_zero$`Event Count`, na.rm = T)
   # unique(events_dets_df_zero$`Exclude (y/e)`,na.rm=T)
 
   # add rand dates (if user requested) and remove detections on non rand dates if requested
   # Note: For Deployments 2-3, 3 random dates were selected to be consistent with the other deployments (dep 01 is missing)
-    if(rand_dates_needed == "y"){
-          #events_dets_df_zero <- events_dets_df_zero[,-14] # WHY IS THE  14TH COLUMN REMOVED HERE?
-          events_dets_df_zero <- dplyr::select(events_dets_df_zero, -dplyr::any_of("Rand")) # PATCH: zero-days tables already have a blank Rand column
-          events_dets_df_zero <- left_join(events_dets_df_zero,elp_rand, by = "Date") # combine rand dates with Event table
-          events_dets_df_zero <- events_dets_df_zero %>% filter(`Rand` == "rand")# remove nonRand dates
-    }
-    events_dets_df_zero <- events_dets_df_zero %>%
-      mutate(
-        `Count` = as.numeric(`Count`)
-      )
+  if(rand_dates_needed == "y"){
+    #events_dets_df_zero <- events_dets_df_zero[,-14] # WHY IS THE  14TH COLUMN REMOVED HERE?
+    events_dets_df_zero <- dplyr::select(events_dets_df_zero, -dplyr::any_of("Rand")) # PATCH: zero-days tables already have a blank Rand column
+    events_dets_df_zero <- left_join(events_dets_df_zero,elp_rand, by = "Date") # combine rand dates with Event table
+    events_dets_df_zero <- events_dets_df_zero %>% filter(`Rand` == "rand")# remove nonRand dates
+  }
+  events_dets_df_zero <- events_dets_df_zero %>%
+    mutate(
+      `Count` = as.numeric(`Count`)
+    )
   # unique(events_dets_df_zero$Rand)
   # sum(events_dets_df_zero$`Event Count`, na.rm = T)
   # names(events_dets_df_zero)
@@ -507,69 +507,69 @@ data_summaries_function <- function(
 
   #### HOURLY SUMMARIES ####
   # summarize Event count to hourly
-    events_dets_df_zero_hr <- events_dets_df_zero %>%
-      # Group by these variables
-      dplyr::group_by(Date, Hour, Site, `Deployment Number`,`File Name`) %>%
-      # Summarize Event Count for each group
-      dplyr::summarise(
-        "Sum Events" = if(all(is.na(`Count`))) {
-          NA_real_  # If all values in group are NA, keep it NA
-        } else {
-          sum(`Count`, na.rm = TRUE)  # Otherwise sum non-NA values
-        }
-      ) %>%
-      ungroup()
-    print(paste("Total Events in merged hourly table:",sum(events_dets_df_zero_hr$`Sum Events`, na.rm=T),sep = " ")) # 57339
-    #dim(events_dets_df_zero_hr) #45051      4
-    min(events_dets_df_zero_hr$Date)
-    max(events_dets_df_zero_hr$Date)
+  events_dets_df_zero_hr <- events_dets_df_zero %>%
+    # Group by these variables
+    dplyr::group_by(Date, Hour, Site, `Deployment Number`,`File Name`) %>%
+    # Summarize Event Count for each group
+    dplyr::summarise(
+      "Sum Events" = if(all(is.na(`Count`))) {
+        NA_real_  # If all values in group are NA, keep it NA
+      } else {
+        sum(`Count`, na.rm = TRUE)  # Otherwise sum non-NA values
+      }
+    ) %>%
+    ungroup()
+  print(paste("Total Events in merged hourly table:",sum(events_dets_df_zero_hr$`Sum Events`, na.rm=T),sep = " ")) # 57339
+  #dim(events_dets_df_zero_hr) #45051      4
+  min(events_dets_df_zero_hr$Date)
+  max(events_dets_df_zero_hr$Date)
 
 
   ## hourly summary Events ##
   # get unique date/sites from detection df
-    events_date_site <- events_dets_df_zero_hr[,c(-2,-4,-6)]
-    events_date_site <- events_date_site %>%
-      select(Site, Date, `File Name`) %>%
-      distinct()
-    #dim(events_date_site)
+  events_date_site <- events_dets_df_zero_hr[,c(-2,-4,-6)]
+  events_date_site <- events_date_site %>%
+    select(Site, Date, `File Name`) %>%
+    distinct()
+  #dim(events_date_site)
 
   # Create a complete hour sequence for each surveyed Site-Date combination (so every hour sampled is represented, which they are missing from the SST)
-    events_date_site_hr <- events_date_site %>%
-      mutate(Hour = list(0:23)) %>%
-      unnest(Hour)
+  events_date_site_hr <- events_date_site %>%
+    mutate(Hour = list(0:23)) %>%
+    unnest(Hour)
 
   # merge the hourly dets df with the hourly df
-    events_hrly1 <- left_join(events_date_site_hr,events_dets_df_zero_hr, by = c("Site", "Date", "Hour","File Name"))
-    events_hrly1$`Sum Events`[is.na(events_hrly1$`Sum Events`)] <- 0
-    # events_hrly1$Month <- month(events_hrly1$Date)
-    # events_hrly1$Year <- year(events_hrly1$Date)
-    print(paste("Total Events in merged hourly table: ",sum(events_hrly1$`Sum Events`, na.rm=T),sep = ""))
-    #unique(events_hrly$Hour)
+  events_hrly1 <- left_join(events_date_site_hr,events_dets_df_zero_hr, by = c("Site", "Date", "Hour","File Name"))
+  events_hrly1$`Sum Events`[is.na(events_hrly1$`Sum Events`)] <- 0
+  # events_hrly1$Month <- month(events_hrly1$Date)
+  # events_hrly1$Year <- year(events_hrly1$Date)
+  print(paste("Total Events in merged hourly table: ",sum(events_hrly1$`Sum Events`, na.rm=T),sep = ""))
+  #unique(events_hrly$Hour)
 
   # merge with gunshots data (needs development)
   # merge with bad sound quality times (needs to be determined by noise levels) - should be incorporated in the sound check file instead!
 
   # add strata, lat, and long information from the sites txt file
-    # if(exists("site_lat_long")){
-    #   events_hrly <- full_join(events_hrly1,site_lat_long)
-    # } else {
-    #   events_hrly <- events_hrly1
-    # }
-    # Add strata, latitude, and longitude information from the sites file, if supplied
-    if (!is.null(site_lat_long)) {
-      events_hrly <- full_join(events_hrly1, site_lat_long)
-    } else {
-      events_hrly <- events_hrly1
-    }
-    events_hrly$Month <- month(events_hrly$Date)
-    events_hrly$Year <- year(events_hrly$Date)
-    events_hrly$`Sum Events`<- as.numeric(events_hrly$`Sum Events`)
+  # if(exists("site_lat_long")){
+  #   events_hrly <- full_join(events_hrly1,site_lat_long)
+  # } else {
+  #   events_hrly <- events_hrly1
+  # }
+  # Add strata, latitude, and longitude information from the sites file, if supplied
+  if (!is.null(site_lat_long)) {
+    events_hrly <- full_join(events_hrly1, site_lat_long)
+  } else {
+    events_hrly <- events_hrly1
+  }
+  events_hrly$Month <- month(events_hrly$Date)
+  events_hrly$Year <- year(events_hrly$Date)
+  events_hrly$`Sum Events`<- as.numeric(events_hrly$`Sum Events`)
 
   # day vs night
-    #library(suncalc)
-      # use lat long of each site to determine daily day and night hours
+  #library(suncalc)
+  # use lat long of each site to determine daily day and night hours
   events_hrly$DayNight<-ifelse(events_hrly$Hour<6,"Night",
-                          ifelse(events_hrly$Hour<18,"Day","Night"))
+                               ifelse(events_hrly$Hour<18,"Day","Night"))
   #events_hrly$JulianWeek <- round(julian(events_hrly$Date)/7,digits=0)# add week of the dataset
   events_hrly$WeekDate <- floor_date(events_hrly$Date, 'week') + 1 #first date of the week
 
@@ -581,7 +581,7 @@ data_summaries_function <- function(
   #sum(events_hrly$`Sum Events`,na.rm=T) #36236
 
   write.table(events_hrly,paste(output,"/summary_tables/",proj_dep_name,"_Events_ZeroDays_ExcludeBadSounds_Rand_hourly.txt",sep=""),
-             sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
+              sep='\t',na="",col.names=TRUE,row.names=FALSE, quote=FALSE, append=FALSE)
 
   nightEvents <- sum(events_hrly$`Sum Events`[events_hrly$DayNight == "Night"],na.rm=TRUE)  #38791
   dayEvents <- sum(events_hrly$`Sum Events`[events_hrly$DayNight == "Day"],na.rm=TRUE) #2246
@@ -591,25 +591,25 @@ data_summaries_function <- function(
   ## plot hourly data
   ##### total Events per date by site #####
   events_hrly_Date_plot<- ggplot(as.data.frame(events_hrly), aes(x = Date, y = `Sum Events`)) +
-                          geom_line(na.rm=FALSE) +
-                          theme_bw() +
-                          #facet_wrap(~Site)+
-                          labs(title="Total Events per Hour")
+    geom_line(na.rm=FALSE) +
+    theme_bw() +
+    #facet_wrap(~Site)+
+    labs(title="Total Events per Hour")
 
   ##### Events day vs night #####
   events_hrly_nightday_plot <- ggplot(as.data.frame(events_hrly), aes(x = DayNight, y = `Sum Events`)) +
-                                geom_boxplot() +
-                                theme_bw()+
-                            labs(title="Total Events per Day and Night")
+    geom_boxplot() +
+    theme_bw()+
+    labs(title="Total Events per Day and Night")
 
   ##### Events per hour (improve axis) #####
   events_hr_plot<- ggplot(as.data.frame(events_hrly), aes(x = Hour, y = `Sum Events`)) +
-                    stat_summary(fun = mean, geom = "bar") +
-                    stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.2) +
-                    theme_bw()+
-                    labs(title = "Mean Events Per Hour",
-                         y = "Mean Events (±SE)",
-                         x = "Hour")
+    stat_summary(fun = mean, geom = "bar") +
+    stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.2) +
+    theme_bw()+
+    labs(title = "Mean Events Per Hour",
+         y = "Mean Events (±SE)",
+         x = "Hour")
 
 
 
@@ -754,9 +754,9 @@ data_summaries_function <- function(
   # allows gaps in plots (if random dates enabled, then there will be many gaps)
   # create a complete sequence of dates
   # Quick validation before seq()
-    date_range <- seq(min(daily_site_summary$Date, na.rm = TRUE),
-                      max(daily_site_summary$Date, na.rm = TRUE),
-                      by="day")
+  date_range <- seq(min(daily_site_summary$Date, na.rm = TRUE),
+                    max(daily_site_summary$Date, na.rm = TRUE),
+                    by="day")
   #
   # date_range <- seq(min(daily_site_summary$Date),
   #                   max(daily_site_summary$Date),
@@ -940,7 +940,7 @@ data_summaries_function <- function(
   #stem(Event_weekly_means_site$PropNightEvents) # look at the distribution of night Event proportions
 
   write.table(Event_weekly_means_site,paste(output,"/summary_tables/",proj_dep_name,
-                                             "_Events_Site_Weekly_Summaries.txt",sep=""),
+                                            "_Events_Site_Weekly_Summaries.txt",sep=""),
               sep='\t',na="",col.names=TRUE,row.names=FALSE,
               quote=FALSE, append=FALSE)
 
@@ -1375,7 +1375,7 @@ data_summaries_function <- function(
       ungroup()
 
     Event_monthly_means_stratum_plot <- ggplot(as.data.frame(Event_monthly_means_stratum),
-                                                aes(x=`Year-Month`,y=MeanDailyEvents))+
+                                               aes(x=`Year-Month`,y=MeanDailyEvents))+
       geom_errorbar(aes(ymin=MeanDailyEvents-seDailyEvents,
                         ymax=MeanDailyEvents+seDailyEvents),
                     width=.1) +
@@ -1419,7 +1419,7 @@ data_summaries_function <- function(
 
     # Create the plot with complete data
     Event_monthly_means_stratum_plot_overlay <- ggplot(as.data.frame(Event_monthly_complete),
-                                                        aes(x=`Year-Month`, y=MeanDailyEvents, color=Strata))+
+                                                       aes(x=`Year-Month`, y=MeanDailyEvents, color=Strata))+
       geom_errorbar(aes(ymin=MeanDailyEvents-seDailyEvents,
                         ymax=MeanDailyEvents+seDailyEvents),
                     width=.1, alpha=0.5) +
@@ -1448,22 +1448,46 @@ data_summaries_function <- function(
     # convert dates to a numeric value (days since start)
     Event_monthly_complete <- Event_monthly_complete %>%
       mutate(days_since_start = as.numeric(`Year-Month` - min(`Year-Month`)))
+    fit_stratum_model <- function(data) {
+      usable_data <- data %>%
+        filter(!is.na(MeanDailyEvents), !is.na(days_since_start))
+      if(nrow(usable_data) < 2 ||
+         dplyr::n_distinct(usable_data$days_since_start) < 2) {
+        return(NULL)
+      }
+
+      tryCatch(
+        lm(MeanDailyEvents ~ days_since_start, data = usable_data),
+        error = function(e) NULL
+      )
+    }
+
     # Create models using the same date format as ggplot
     strata_models <- Event_monthly_complete %>%
       group_by(Strata) %>%
       nest() %>%
       mutate(
-        model = map(data, ~lm(MeanDailyEvents ~ days_since_start, data = .x))
+        model = map(data, fit_stratum_model)
       )
-    model_list <- strata_models$model
-    names(model_list) <- strata_models$Strata
-    stargazer(model_list,
-              type = "text",
-              title = "Regression Results by Stratum",
-              column.labels = strata_models$Strata,
-              intercept.bottom = FALSE,
-              report = "vc*spt",
-              out = paste0(output,"/summary_tables/",proj_dep_name,"_stratum_regression_results.txt"))
+    strata_models <- strata_models %>%
+      filter(map_lgl(model, ~!is.null(.x)))
+
+    if(nrow(strata_models) > 0) {
+      model_list <- strata_models$model
+      names(model_list) <- strata_models$Strata
+      stargazer(model_list,
+                type = "text",
+                title = "Regression Results by Stratum",
+                column.labels = strata_models$Strata,
+                intercept.bottom = FALSE,
+                report = "vc*spt",
+                out = paste0(output,"/summary_tables/",proj_dep_name,"_stratum_regression_results.txt"))
+    } else {
+      writeLines(
+        "No stratum had enough non-missing observations at different dates to fit a regression.",
+        paste0(output,"/summary_tables/",proj_dep_name,"_stratum_regression_results.txt")
+      )
+    }
   }
 
 
