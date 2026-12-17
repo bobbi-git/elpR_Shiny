@@ -371,9 +371,9 @@ data_summaries_function <- function(
   ##### Rand Dates  #####
     #(3 random dates per week for event data, beginning in deployment 4)
     if(rand_dates_needed == "y"){
-      elp_rand<-read.table(paste(parent_dir, '/rand-days/Rand_dates.csv', sep=""),header=TRUE,sep="\t",row.names=NULL) #read in rand file that contains 3 random days per week of the survey
-      elp_rand$Date<-format(as.Date(elp_rand$Date,"%d-%b-%y"), "%m/%d/%Y") #tell R what the date structure is and read it as date and format the date to match Raven selection tables
-      elp_rand$Date <- as.Date(elp_rand$Date,"%m/%d/%Y")
+      elp_rand <- read_random_dates(
+        paste(parent_dir, "/rand-days/Rand_dates.csv", sep = "")
+      )
       elp_rand$"Rand"<-"rand" #create a column that is populated with "rand" to merge with the selection tables
     }
 
@@ -1448,22 +1448,46 @@ data_summaries_function <- function(
     # convert dates to a numeric value (days since start)
     Event_monthly_complete <- Event_monthly_complete %>%
       mutate(days_since_start = as.numeric(`Year-Month` - min(`Year-Month`)))
+    fit_stratum_model <- function(data) {
+      usable_data <- data %>%
+        filter(!is.na(MeanDailyEvents), !is.na(days_since_start))
+      if(nrow(usable_data) < 2 ||
+         dplyr::n_distinct(usable_data$days_since_start) < 2) {
+        return(NULL)
+      }
+
+      tryCatch(
+        lm(MeanDailyEvents ~ days_since_start, data = usable_data),
+        error = function(e) NULL
+      )
+    }
+
     # Create models using the same date format as ggplot
     strata_models <- Event_monthly_complete %>%
       group_by(Strata) %>%
       nest() %>%
       mutate(
-        model = map(data, ~lm(MeanDailyEvents ~ days_since_start, data = .x))
+        model = map(data, fit_stratum_model)
       )
-    model_list <- strata_models$model
-    names(model_list) <- strata_models$Strata
-    stargazer(model_list,
-              type = "text",
-              title = "Regression Results by Stratum",
-              column.labels = strata_models$Strata,
-              intercept.bottom = FALSE,
-              report = "vc*spt",
-              out = paste0(output,"/summary_tables/",proj_dep_name,"_stratum_regression_results.txt"))
+    strata_models <- strata_models %>%
+      filter(map_lgl(model, ~!is.null(.x)))
+
+    if(nrow(strata_models) > 0) {
+      model_list <- strata_models$model
+      names(model_list) <- strata_models$Strata
+      stargazer(model_list,
+                type = "text",
+                title = "Regression Results by Stratum",
+                column.labels = strata_models$Strata,
+                intercept.bottom = FALSE,
+                report = "vc*spt",
+                out = paste0(output,"/summary_tables/",proj_dep_name,"_stratum_regression_results.txt"))
+    } else {
+      writeLines(
+        "No stratum had enough non-missing observations at different dates to fit a regression.",
+        paste0(output,"/summary_tables/",proj_dep_name,"_stratum_regression_results.txt")
+      )
+    }
   }
 
 

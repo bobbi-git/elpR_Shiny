@@ -148,16 +148,67 @@ restructure_rumble_function <- function(
 
 
   #### ELP RANDOM DAYS PER WEEK ####
-  elp_rand<-read.table(paste(parent_dir,"/rand-days/Rand_dates.csv",sep=""),header=TRUE,sep="\t",row.names=NULL) #read in rand file that contains 3 random days per week of the survey
-  elp_rand$Date<-format(as.Date(elp_rand$Date,"%d-%b-%y"),"%m/%d/%Y") #tell R what the date structure is and read it as date and format the date to match Raven selection tables
+  elp_rand <- read_random_dates(
+    paste(parent_dir, "/rand-days/Rand_dates.csv", sep = "")
+  )
+  elp_rand$Date <- format(elp_rand$Date, "%m/%d/%Y")
   elp_rand$"Rand"<-"rand" #create a column that is populated with "rand" to merge with the selection tables
   names(elp_rand)[names(elp_rand)=='Date']<-'Begin Date' #change the name of the Days column to "File Date" to match with the File Date column in the selection table
 
 
   #### Cross-reference sound files with known errors (see Sound_Quality_Check r script) ####
   # if (soundcheck_file == "y"){} # impliment option for sound check file
-  sound_check <- openxlsx::read.xlsx(paste(parent_dir,"/sound_check/Sound_Check_Reports_",standard_name_disk,".xlsx",sep=""),
-                           sheet="Sounds",colNames=TRUE,check.names=FALSE,sep.names = " ") # read in the sound_check file that was created in the first step
+  sound_check_path <- paste(
+    parent_dir,
+    "/sound_check/Sound_Check_Reports_",
+    standard_name_disk,
+    ".xlsx",
+    sep = ""
+  )
+  if (!file.exists(sound_check_path)) {
+    stop(
+      "Rumble restructure could not find the sound-check workbook: ",
+      sound_check_path
+    )
+  }
+
+  sheet_names <- tryCatch(
+    openxlsx::getSheetNames(sound_check_path),
+    error = function(e) {
+      stop(
+        "Rumble restructure could not open the sound-check workbook '",
+        sound_check_path,
+        "': ",
+        conditionMessage(e)
+      )
+    }
+  )
+  if (!"Sounds" %in% sheet_names) {
+    stop(
+      "Rumble restructure could not find sheet 'Sounds' in sound-check workbook '",
+      sound_check_path,
+      "'; available sheets: ",
+      paste(sheet_names, collapse = ", ")
+    )
+  }
+
+  sound_check <- tryCatch(
+    openxlsx::read.xlsx(
+      sound_check_path,
+      sheet = "Sounds",
+      colNames = TRUE,
+      check.names = FALSE,
+      sep.names = " "
+    ),
+    error = function(e) {
+      stop(
+        "Rumble restructure could not read sheet 'Sounds' from '",
+        sound_check_path,
+        "': ",
+        conditionMessage(e)
+      )
+    }
+  )
   sound_check$'Sound Problems'<-paste(sound_check$`File Duration Check`, sound_check$'File Length Check',sound_check$`Sound Gap Check`,sound_check$"SampleRate",
                                       sound_check$"Deployment Notes",sound_check$"Sound Problems", sound_check$`Exclude (y/e)`,sep = "; ") # concatenate the sound problems into one column
   names(sound_check)[names(sound_check) == 'Current File Name'] <- 'Begin File'

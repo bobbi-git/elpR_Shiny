@@ -12,6 +12,7 @@
 #5. Data Summaries
 #6. Results
 #HELP
+#Detector Performance (standalone)
 
 #' Shiny App for elpR
 #'
@@ -46,6 +47,81 @@ elpRApp <- function(){
   library(webshot2) #downloading help documentation
   library(DT) #datatable()
   library(stringr) #str_c()
+
+  detector_preferences_path <- file.path(
+    tools::R_user_dir("elpR2", "config"),
+    "detector-performance.rds"
+  )
+  saved_detector_preferences <- list()
+  if (file.exists(detector_preferences_path)) {
+    saved_detector_preferences <- tryCatch(
+      readRDS(detector_preferences_path),
+      error = function(error) {
+        warning(
+          "Could not read saved detector-performance settings: ",
+          conditionMessage(error),
+          call. = FALSE
+        )
+        list()
+      }
+    )
+    if (!is.list(saved_detector_preferences)) {
+      warning(
+        "Saved detector-performance settings are invalid; using defaults.",
+        call. = FALSE
+      )
+      saved_detector_preferences <- list()
+    }
+  }
+
+  saved_detector_text <- function(name, default) {
+    value <- saved_detector_preferences[[name]]
+    if (is.character(value) && length(value) == 1L &&
+        !is.na(value) && nzchar(value)) {
+      value
+    } else {
+      default
+    }
+  }
+
+  saved_detector_number <- function(name, default, lower, upper,
+                                    include_lower = TRUE) {
+    value <- saved_detector_preferences[[name]]
+    if (is.numeric(value) && length(value) == 1L && is.finite(value)) {
+      valid_lower <- if (include_lower) value >= lower else value > lower
+      if (valid_lower && value <= upper) {
+        return(as.numeric(value))
+      }
+    }
+    default
+  }
+
+  saved_detector_folder <- function(name) {
+    value <- saved_detector_preferences[[name]]
+    if (is.character(value) && length(value) == 1L &&
+        !is.na(value) && nzchar(value) && dir.exists(value)) {
+      value
+    } else {
+      ""
+    }
+  }
+
+  saved_detector_preferences <- list(
+    truth_folder = saved_detector_folder("truth_folder"),
+    detector_folder = saved_detector_folder("detector_folder"),
+    output_folder = saved_detector_folder("output_folder"),
+    score_column = saved_detector_text("score_column", "Confidence"),
+    min_overlap = saved_detector_number("min_overlap", 0, 0, 100),
+    min_threshold = saved_detector_number("min_threshold", 0.1, 0, 1),
+    threshold_bin = saved_detector_number(
+      "threshold_bin", 0.05, 0, 1, include_lower = FALSE
+    ),
+    class_mode = if (identical(
+      saved_detector_preferences[["class_mode"]],
+      "class"
+    )) "class" else "pooled",
+    class_column = saved_detector_text("class_column", "species")
+  )
 
   #define helper function to add info icons next to input widgets
   add_info <- function(input_widget, arg_name){
@@ -532,6 +608,72 @@ elpRApp <- function(){
           "\n",
 
           col_widths = breakpoints(sm = c(12,12,12), md = c(10,10,12), lg = c(10,10,12))
+        )
+      ),
+
+      ###### Detector Performance ######
+      tabPanel(
+        title = tags$div(
+          "Detector Performance",
+          style = "display: block; border-top: 1px solid #dee2e6; margin-top: 1rem; padding-top: 1rem;"
+        ),
+        layout_columns(
+          card(
+            card_header("Inputs"),
+            h5("Input data"),
+            textOutput("detector_truth_path"),
+            shinyDirButton(
+              id = "detector_truth_folder_in",
+              label = NULL,
+              icon = icon("folder-open"),
+              title = "Choose folder containing truth selection tables"
+            ),
+            textOutput("detector_truth_folder_received"),
+            textOutput("detector_tables_path"),
+            shinyDirButton(
+              id = "detector_tables_folder_in",
+              label = NULL,
+              icon = icon("folder-open"),
+              title = "Choose folder containing detector selection tables"
+            ),
+            textOutput("detector_tables_folder_received"),
+            fileInput(
+              "detector_schedule_in",
+              label = "Choose schedule .txt file",
+              accept = ".txt"
+            ),
+            helpText("Re-select the schedule file after restarting R; browsers do not allow file uploads to be restored."),
+            textOutput("detector_output_path"),
+            shinyDirButton(
+              id = "detector_output_folder_in",
+              label = NULL,
+              icon = icon("folder-open"),
+              title = "Choose folder for detector performance output"
+            ),
+            textOutput("detector_output_folder_received"),
+            h5("Evaluation settings"),
+            textInput("detector_score_column_in", "Detector score column", value = saved_detector_preferences$score_column),
+            numericInput("detector_min_overlap_in", "Minimum overlap (%)", value = saved_detector_preferences$min_overlap, min = 0, max = 100, step = 1),
+            numericInput("detector_min_threshold_in", "Minimum threshold", value = saved_detector_preferences$min_threshold, min = 0, max = 1, step = 0.05),
+            numericInput("detector_threshold_bin_in", "Threshold bin", value = saved_detector_preferences$threshold_bin, min = 0.001, max = 1, step = 0.01),
+            radioButtons(
+              "detector_class_mode_in",
+              "Evaluation type",
+              choices = c("Pooled performance" = "pooled", "Class-specific performance" = "class"),
+              selected = saved_detector_preferences$class_mode
+            ),
+            textInput("detector_class_column_in", "Class column", value = saved_detector_preferences$class_column),
+            input_task_button("run_detector_performance_in", "Run Detector Performance")
+          ),
+          card(
+            card_header("Results"),
+            textOutput("detector_result_status"),
+            uiOutput("detector_pooled_results_ui"),
+            uiOutput("detector_class_results_ui")
+          ),
+          "\n",
+          "\n",
+          col_widths = breakpoints(sm = c(12,12), md = c(4,8), lg = c(4,8))
         )
       )
     )
@@ -1402,31 +1544,72 @@ elpRApp <- function(){
         detector_in_value = "SDv1"
       }
 
-      result <- restructure_rumble_function(
-        parent_dir = parent_dir_path(),
-        deployment_name = input$deployment_name_in,
-        deployment_num = input$deployment_num_in,
-        disk_ID = input$disk_ID_in,
-        sites = input$sites_in$datapath,
-        sample_rate = input$sample_rate_chr_in,
-        three_rand_days = three_rand_days_value,
-        min_23hrs = min_23hours_value,
-        score_column_name = input$score_column_name_in,
-        Detector = detector_in_value,
-        Detector_ScoreThreshold = input$detector_score_in,
-        Filter_ScoreThreshold = input$filter_score_in
+      result <- tryCatch(
+        restructure_rumble_function(
+          parent_dir = parent_dir_path(),
+          deployment_name = input$deployment_name_in,
+          deployment_num = input$deployment_num_in,
+          disk_ID = input$disk_ID_in,
+          sites = input$sites_in$datapath,
+          sample_rate = input$sample_rate_chr_in,
+          three_rand_days = three_rand_days_value,
+          min_23hrs = min_23hours_value,
+          score_column_name = input$score_column_name_in,
+          Detector = detector_in_value,
+          Detector_ScoreThreshold = input$detector_score_in,
+          Filter_ScoreThreshold = input$filter_score_in
+        ),
+        error = function(e) {
+          stack <- paste(
+            vapply(sys.calls(), function(call) paste(deparse(call), collapse = " "), character(1)),
+            collapse = "\n"
+          )
+          attr(e, "elpR_call_stack") <- stack
+          e
+        }
       )
-      rumble_count <- c(sum(as.integer(result[,3]), na.rm = TRUE),
-                        sum(as.integer(result[,4]), na.rm = TRUE),
-                        sum(as.integer(result[,5]), na.rm = TRUE))
-      rumble_type <- c("Rumbles > 0.2",
-                       "Rumbles > 0.4",
-                       "Random Rumbles > 0.4")
-      output$run_restructure_output <- renderTable({
-        data.frame(
-          Detection = rumble_type,
-          Count = rumble_count
+
+      if (inherits(result, "error")) {
+        error_details <- conditionMessage(result)
+        if (!is.null(attr(result, "elpR_call_stack"))) {
+          error_details <- paste0(
+            error_details,
+            "\n\nCall stack:\n",
+            attr(result, "elpR_call_stack")
+          )
+        }
+        showNotification(
+          paste("Rumble restructure failed:", error_details),
+          type = "error",
+          duration = NULL
         )
+      }
+
+      output$run_restructure_output <- renderTable({
+        if (inherits(result, "error")) {
+          data.frame(
+            Status = "Error",
+            Message = paste0(
+              conditionMessage(result),
+              if (!is.null(attr(result, "elpR_call_stack"))) {
+                paste0("\n\nCall stack:\n", attr(result, "elpR_call_stack"))
+              } else {
+                ""
+              }
+            )
+          )
+        } else {
+          rumble_count <- c(sum(as.integer(result[,3]), na.rm = TRUE),
+                            sum(as.integer(result[,4]), na.rm = TRUE),
+                            sum(as.integer(result[,5]), na.rm = TRUE))
+          rumble_type <- c("Rumbles > 0.2",
+                           "Rumbles > 0.4",
+                           "Random Rumbles > 0.4")
+          data.frame(
+            Detection = rumble_type,
+            Count = rumble_count
+          )
+        }
       }, hover = TRUE)
     })
 
@@ -1791,6 +1974,591 @@ elpRApp <- function(){
         result
       })
     })
+
+    #______________________________________
+    ##### Detector Performance #####
+
+    shinyDirChoose(input, "detector_truth_folder_in", roots = volumes)
+    shinyDirChoose(input, "detector_tables_folder_in", roots = volumes)
+    shinyDirChoose(input, "detector_output_folder_in", roots = volumes)
+
+    selected_detector_folder <- function(input_value, preference_name) {
+      selected_path <- parseDirPath(volumes, input_value)
+      if (length(selected_path) == 1L &&
+          !is.na(selected_path[[1L]]) &&
+          nzchar(selected_path[[1L]])) {
+        selected_path[[1L]]
+      } else {
+        saved_detector_preferences[[preference_name]]
+      }
+    }
+
+    detector_truth_folder <- reactive({
+      selected_detector_folder(input$detector_truth_folder_in, "truth_folder")
+    })
+    detector_tables_folder <- reactive({
+      selected_detector_folder(input$detector_tables_folder_in, "detector_folder")
+    })
+    detector_output_folder <- reactive({
+      selected_detector_folder(input$detector_output_folder_in, "output_folder")
+    })
+
+    output$detector_truth_path <- renderText({"Truth selection-table folder:"})
+    output$detector_truth_folder_received <- renderText({
+      paste("Path received:", detector_truth_folder())
+    })
+    output$detector_tables_path <- renderText({"Detector selection-table folder:"})
+    output$detector_tables_folder_received <- renderText({
+      paste("Path received:", detector_tables_folder())
+    })
+    output$detector_output_path <- renderText({
+      "Output folder (required for the schedule-filter report):"
+    })
+    output$detector_output_folder_received <- renderText({
+      paste("Path received:", detector_output_folder())
+    })
+
+    last_saved_detector_preferences <- reactiveVal(saved_detector_preferences)
+    observeEvent(
+      list(
+        input$detector_truth_folder_in,
+        input$detector_tables_folder_in,
+        input$detector_output_folder_in,
+        input$detector_score_column_in,
+        input$detector_min_overlap_in,
+        input$detector_min_threshold_in,
+        input$detector_threshold_bin_in,
+        input$detector_class_mode_in,
+        input$detector_class_column_in
+      ),
+      {
+        req(
+          !is.null(input$detector_score_column_in),
+          !is.null(input$detector_min_overlap_in),
+          !is.null(input$detector_min_threshold_in),
+          !is.null(input$detector_threshold_bin_in),
+          !is.null(input$detector_class_mode_in),
+          !is.null(input$detector_class_column_in)
+        )
+        current_preferences <- list(
+          truth_folder = detector_truth_folder(),
+          detector_folder = detector_tables_folder(),
+          output_folder = detector_output_folder(),
+          score_column = input$detector_score_column_in,
+          min_overlap = as.numeric(input$detector_min_overlap_in),
+          min_threshold = as.numeric(input$detector_min_threshold_in),
+          threshold_bin = as.numeric(input$detector_threshold_bin_in),
+          class_mode = input$detector_class_mode_in,
+          class_column = input$detector_class_column_in
+        )
+        if (identical(current_preferences, last_saved_detector_preferences())) {
+          return()
+        }
+
+        tryCatch({
+          preferences_dir <- dirname(detector_preferences_path)
+          dir.create(preferences_dir, recursive = TRUE, showWarnings = FALSE)
+          if (!dir.exists(preferences_dir)) {
+            stop("Could not create the user configuration directory.")
+          }
+          saveRDS(current_preferences, detector_preferences_path)
+          last_saved_detector_preferences(current_preferences)
+        }, error = function(error) {
+          showNotification(
+            paste("Could not save detector-performance settings:", conditionMessage(error)),
+            type = "error"
+          )
+        })
+      },
+      ignoreInit = TRUE
+    )
+
+    detector_results <- reactiveVal(NULL)
+
+    save_detector_performance_files <- function(result, output_dir) {
+      if (!is.null(result$by_class)) {
+        result_dir <- file.path(output_dir, "class_results")
+      } else {
+        result_dir <- file.path(output_dir, "combined_overall_results")
+      }
+      dir.create(result_dir, recursive = TRUE, showWarnings = FALSE)
+      if (!dir.exists(result_dir)) {
+        stop("Could not create performance-results directory: ", result_dir)
+      }
+
+      if (!is.null(result$by_class)) {
+        class_names <- names(result$by_class)
+        if (is.null(class_names)) {
+          class_names <- rep("", length(result$by_class))
+        }
+        result_items <- unname(result$by_class)
+        class_file_labels <- gsub("[^A-Za-z0-9_-]+", "_", class_names)
+        invalid_labels <- is.na(class_file_labels) | !nzchar(class_file_labels)
+        class_file_labels[invalid_labels] <- paste0(
+          "class_",
+          which(invalid_labels)
+        )
+        file_labels <- class_file_labels
+        file_labels <- make.unique(file_labels, sep = "_")
+      } else {
+        result_items <- list(result)
+        file_labels <- "overall"
+      }
+
+      for (index in seq_along(result_items)) {
+        class_result <- result_items[[index]]
+        file_label <- file_labels[[index]]
+        utils::write.csv(
+          class_result$summary,
+          file.path(result_dir, paste0(file_label, "_summary.csv")),
+          row.names = FALSE
+        )
+        if (!is.null(class_result$selection_table)) {
+          utils::write.csv(
+            class_result$selection_table,
+            file.path(result_dir, paste0(file_label, "_selection_table.csv")),
+            row.names = FALSE
+          )
+        }
+
+        if (!is.null(class_result$pr_plot)) {
+          plot_dir <- file.path(result_dir, paste0(file_label, "_plots"))
+          dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+          if (!dir.exists(plot_dir)) {
+            stop("Could not create plot directory: ", plot_dir)
+          }
+          ggplot2::ggsave(
+            file.path(plot_dir, "precision_recall.png"),
+            class_result$pr_plot,
+            width = 10,
+            height = 8,
+            dpi = 300
+          )
+        }
+        if (!is.null(class_result$fphr_plot)) {
+          plot_dir <- file.path(result_dir, paste0(file_label, "_plots"))
+          dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+          if (!dir.exists(plot_dir)) {
+            stop("Could not create plot directory: ", plot_dir)
+          }
+          ggplot2::ggsave(
+            file.path(plot_dir, "recall_vs_fp_per_hour.png"),
+            class_result$fphr_plot,
+            width = 10,
+            height = 8,
+            dpi = 300
+          )
+        }
+      }
+      invisible(result_dir)
+    }
+
+    observeEvent(input$run_detector_performance_in, {
+      req(detector_truth_folder())
+      req(detector_tables_folder())
+      req(input$detector_schedule_in)
+      req(input$detector_score_column_in)
+
+      output_folder <- detector_output_folder()
+      if (length(output_folder) == 0L ||
+          is.na(output_folder[[1]]) ||
+          !nzchar(output_folder[[1]])) {
+        showNotification(
+          "Select an output folder to save the schedule-filter report.",
+          type = "error"
+        )
+        return()
+      }
+      run_output <- output_folder[[1]]
+
+      output$detector_result_status <- renderText({
+        "Evaluation is running. This may take a few minutes, especially with multiple classes."
+      })
+      error_trace <- new.env(parent = emptyenv())
+      error_trace$calls <- NULL
+      result <- withProgress(
+        message = "Running detector performance evaluation",
+        detail = "Processing selection tables and calculating metrics...",
+        value = 0.05,
+        expr = {
+          tryCatch({
+            evaluated <- withCallingHandlers(
+              detector_performance_function(
+                truth_folder = detector_truth_folder(),
+                detector_folder = detector_tables_folder(),
+                schedule_path = input$detector_schedule_in$datapath,
+                output_dir = run_output,
+                score_column = input$detector_score_column_in,
+                min_threshold = input$detector_min_threshold_in,
+                thresh_bin = input$detector_threshold_bin_in,
+                min_overlap_percent = input$detector_min_overlap_in,
+                class_column = if (input$detector_class_mode_in == "class") {
+                  input$detector_class_column_in
+                } else {
+                  NULL
+                },
+                class_specific = input$detector_class_mode_in == "class"
+              ),
+              error = function(error) {
+                calls <- sys.calls()
+                frames <- sys.frames()
+                error_trace$calls <- calls
+                binding_matches <- regmatches(
+                  conditionMessage(error),
+                  regexec("locked binding for '([^']+)'", conditionMessage(error))
+                )
+                binding_match <- if (length(binding_matches) > 0L) {
+                  binding_matches[[1L]]
+                } else {
+                  character()
+                }
+                locked_binding <- if (length(binding_match) == 2L) {
+                  binding_match[[2L]]
+                } else {
+                  NULL
+                }
+                overlap_frames <- which(vapply(frames, function(frame) {
+                  all(vapply(
+                    c("detections", "truth_events", "class_specific"),
+                    exists,
+                    logical(1),
+                    envir = frame,
+                    inherits = FALSE
+                  ))
+                }, logical(1)))
+                if (!is.null(locked_binding) &&
+                    length(overlap_frames) > 0L) {
+                  overlap_frame <- frames[[tail(overlap_frames, 1L)]]
+                  local_binding_exists <- exists(
+                    locked_binding,
+                    envir = overlap_frame,
+                    inherits = FALSE
+                  )
+                  local_binding_locked <- if (local_binding_exists) {
+                    bindingIsLocked(locked_binding, overlap_frame)
+                  } else {
+                    NA
+                  }
+                  enclosing_env <- parent.env(overlap_frame)
+                  while (!identical(enclosing_env, emptyenv()) &&
+                         !exists(locked_binding, envir = enclosing_env, inherits = FALSE)) {
+                    enclosing_env <- parent.env(enclosing_env)
+                  }
+                  enclosing_binding_exists <- exists(
+                    locked_binding,
+                    envir = enclosing_env,
+                    inherits = FALSE
+                  )
+                  enclosing_binding_locked <- if (enclosing_binding_exists) {
+                    bindingIsLocked(locked_binding, enclosing_env)
+                  } else {
+                    NA
+                  }
+                  error_trace$binding_details <- c(
+                    paste0("Matching overlap frames: ", length(overlap_frames)),
+                    paste0("Overlap frame locked: ", environmentIsLocked(overlap_frame)),
+                    paste0("Locked binding name: ", locked_binding),
+                    paste0("Local binding exists: ", local_binding_exists),
+                    paste0("Local binding locked: ", local_binding_locked),
+                    paste0(
+                      "Nearest enclosing binding: ",
+                      if (enclosing_binding_exists) {
+                        paste0(
+                          if (nzchar(environmentName(enclosing_env))) {
+                            environmentName(enclosing_env)
+                          } else {
+                            "unnamed environment"
+                          },
+                          " (locked: ", enclosing_binding_locked, ")"
+                        )
+                      } else {
+                        "not found"
+                      }
+                    )
+                  )
+                }
+              }
+            )
+
+            setProgress(value = 1, detail = "Evaluation complete.")
+            evaluated
+          }, error = function(error) {
+            detector_results(NULL)
+            error_call <- conditionCall(error)
+            error_details <- conditionMessage(error)
+            if (!is.null(error_call)) {
+              error_details <- paste0(
+                error_details,
+                "\nCall: ",
+                paste(deparse(error_call), collapse = " ")
+              )
+            }
+            if (length(error_trace$calls) > 0L) {
+              trace_calls <- tail(error_trace$calls, 20L)
+              trace_text <- vapply(
+                trace_calls,
+                function(call) paste(deparse(call), collapse = " "),
+                character(1)
+              )
+              error_details <- paste0(
+                error_details,
+                "\nCall stack:\n",
+                paste(trace_text, collapse = "\n")
+              )
+            }
+            if (!is.null(error_trace$binding_details)) {
+              error_details <- paste0(
+                error_details,
+                "\nBinding diagnostics:\n",
+                paste(error_trace$binding_details, collapse = "\n")
+              )
+            }
+            output$detector_result_status <- renderText({
+              paste("Error:", error_details)
+            })
+            NULL
+          })
+        }
+      )
+
+      if (!is.null(result)) {
+        detector_results(result)
+        performance_files_error <- tryCatch(
+          {
+            save_detector_performance_files(result, run_output)
+            NULL
+          },
+          error = function(error) error
+        )
+        if (is.null(performance_files_error)) {
+          output$detector_result_status <- renderText({
+            results_subdir <- if (!is.null(result$by_class)) {
+              "class_results"
+            } else {
+              "combined_overall_results"
+            }
+            paste(
+              "Evaluation complete. Performance tables and plots saved to:",
+              file.path(run_output, results_subdir),
+              "\nSchedule-filter report saved to:",
+              file.path(run_output, "schedule_filter_unrecognized_files.txt")
+            )
+          })
+        } else {
+          output$detector_result_status <- renderText({
+            paste(
+              "Evaluation completed, but performance files could not be saved:",
+              conditionMessage(performance_files_error)
+            )
+          })
+        }
+      }
+    })
+
+    output$detector_pooled_results_ui <- renderUI({
+      result <- detector_results()
+      req(result)
+      req(is.null(result$by_class))
+      tagList(
+        h5("Overall results"),
+        tableOutput("detector_summary_output"),
+        downloadButton("download_detector_summary", "Download Summary"),
+        plotOutput("detector_pr_plot", height = "500px"),
+        downloadButton("download_detector_pr_plot", "Download PR Plot"),
+        plotOutput("detector_fphr_plot", height = "500px"),
+        downloadButton("download_detector_fphr_plot", "Download FP/hr Plot")
+      )
+    })
+
+    output$detector_summary_output <- renderTable({
+      result <- detector_results()
+      req(result)
+      req(is.null(result$by_class))
+      result$summary
+    }, hover = TRUE)
+
+    selected_detector_class <- reactive({
+      result <- detector_results()
+      req(result, result$by_class)
+      class_name <- input$detector_result_class_in
+      req(class_name, class_name %in% names(result$by_class))
+      class_name
+    })
+
+    selected_detector_class_result <- reactive({
+      result <- detector_results()
+      req(result)
+      result$by_class[[selected_detector_class()]]
+    })
+
+    output$detector_class_results_ui <- renderUI({
+      result <- detector_results()
+      req(result)
+      req(result$by_class)
+
+      class_names <- names(result$by_class)
+      tagList(
+        h4("Class-specific results"),
+        selectInput(
+          "detector_result_class_in",
+          "Class to view",
+          choices = class_names,
+          selected = class_names[[1]]
+        ),
+        h5("Summary"),
+        tableOutput("detector_selected_class_summary"),
+        downloadButton(
+          "download_detector_selected_class_summary",
+          "Download Class Summary"
+        ),
+        h5("Threshold performance table"),
+        tableOutput("detector_selected_class_performance"),
+        downloadButton(
+          "download_detector_selected_class_performance",
+          "Download Threshold Table"
+        ),
+        h5("Precision-recall curve"),
+        plotOutput("detector_selected_class_pr_plot", height = "500px"),
+        downloadButton("download_detector_selected_class_pr_plot", "Download PR Plot"),
+        h5("Recall vs false positives per hour"),
+        plotOutput("detector_selected_class_fphr_plot", height = "500px"),
+        downloadButton("download_detector_selected_class_fphr_plot", "Download FP/hr Plot")
+      )
+    })
+
+    output$detector_selected_class_summary <- renderTable({
+      selected_detector_class_result()$summary
+    }, hover = TRUE)
+
+    output$detector_selected_class_performance <- renderTable({
+      selected_detector_class_result()$selection_table
+    }, hover = TRUE)
+
+    output$download_detector_selected_class_summary <- downloadHandler(
+      filename = function() {
+        class_label <- gsub("[^A-Za-z0-9_-]+", "_", selected_detector_class())
+        paste0(class_label, "_summary.csv")
+      },
+      content = function(file) {
+        utils::write.csv(
+          selected_detector_class_result()$summary,
+          file,
+          row.names = FALSE
+        )
+      }
+    )
+
+    output$download_detector_selected_class_performance <- downloadHandler(
+      filename = function() {
+        class_label <- gsub("[^A-Za-z0-9_-]+", "_", selected_detector_class())
+        paste0(class_label, "_threshold_performance.csv")
+      },
+      content = function(file) {
+        utils::write.csv(
+          selected_detector_class_result()$selection_table,
+          file,
+          row.names = FALSE
+        )
+      }
+    )
+
+    output$detector_selected_class_pr_plot <- renderPlot({
+      class_result <- selected_detector_class_result()
+      req(class_result$pr_plot)
+      class_result$pr_plot
+    })
+
+    output$detector_selected_class_fphr_plot <- renderPlot({
+      class_result <- selected_detector_class_result()
+      req(class_result$fphr_plot)
+      class_result$fphr_plot
+    })
+
+    output$detector_pr_plot <- renderPlot({
+      result <- detector_results()
+      req(result)
+      req(is.null(result$by_class))
+      req(result$pr_plot)
+      result$pr_plot
+    })
+
+    output$detector_fphr_plot <- renderPlot({
+      result <- detector_results()
+      req(result)
+      req(is.null(result$by_class))
+      req(result$fphr_plot)
+      result$fphr_plot
+    })
+
+    output$download_detector_summary <- downloadHandler(
+      filename = function() {
+        paste0("detector_performance_", format(Sys.time(), "%Y%m%d-%H%M%S"), ".csv")
+      },
+      content = function(file) {
+        result <- detector_results()
+        req(result)
+        if (!is.null(result$by_class)) {
+          summary <- do.call(rbind, lapply(names(result$by_class), function(class_name) {
+            class_summary <- result$by_class[[class_name]]$summary
+            class_summary$Class <- class_name
+            class_summary[c("Class", setdiff(names(class_summary), "Class"))]
+          }))
+        } else {
+          summary <- result$summary
+        }
+        utils::write.csv(summary, file, row.names = FALSE)
+      }
+    )
+
+    output$download_detector_pr_plot <- downloadHandler(
+      filename = function() {
+        paste0("precision_recall_", format(Sys.time(), "%Y%m%d-%H%M%S"), ".png")
+      },
+      content = function(file) {
+        result <- detector_results()
+        req(result)
+        req(is.null(result$by_class))
+        req(result$pr_plot)
+        ggplot2::ggsave(file, result$pr_plot, width = 10, height = 8, dpi = 300)
+      }
+    )
+
+    output$download_detector_fphr_plot <- downloadHandler(
+      filename = function() {
+        paste0("recall_vs_fp_per_hour_", format(Sys.time(), "%Y%m%d-%H%M%S"), ".png")
+      },
+      content = function(file) {
+        result <- detector_results()
+        req(result)
+        req(is.null(result$by_class))
+        req(result$fphr_plot)
+        ggplot2::ggsave(file, result$fphr_plot, width = 10, height = 8, dpi = 300)
+      }
+    )
+
+    output$download_detector_selected_class_pr_plot <- downloadHandler(
+      filename = function() {
+        class_label <- gsub("[^A-Za-z0-9_-]+", "_", selected_detector_class())
+        paste0("precision_recall_", class_label, "_", format(Sys.time(), "%Y%m%d-%H%M%S"), ".png")
+      },
+      content = function(file) {
+        class_result <- selected_detector_class_result()
+        req(class_result$pr_plot)
+        ggplot2::ggsave(file, class_result$pr_plot, width = 10, height = 8, dpi = 300)
+      }
+    )
+
+    output$download_detector_selected_class_fphr_plot <- downloadHandler(
+      filename = function() {
+        class_label <- gsub("[^A-Za-z0-9_-]+", "_", selected_detector_class())
+        paste0("recall_vs_fp_per_hour_", class_label, "_", format(Sys.time(), "%Y%m%d-%H%M%S"), ".png")
+      },
+      content = function(file) {
+        class_result <- selected_detector_class_result()
+        req(class_result$fphr_plot)
+        ggplot2::ggsave(file, class_result$fphr_plot, width = 10, height = 8, dpi = 300)
+      }
+    )
 
     #______________________________________
     ##### 6. Results! #####
